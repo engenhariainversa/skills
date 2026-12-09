@@ -1,7 +1,15 @@
+# Produção. Exige as variáveis do .env (lista em .env.example, seção "Produção"):
+# ${VAR:?} faz o compose recusar subir sem elas, em vez de subir com valor vazio.
+# No servidor, um overlay por ambiente põe os serviços na rede do proxy sem portas no host:
+#   docker compose --env-file <fora-do-checkout>/.env -f docker-compose.yml -f docker-compose.prod.yml up -d --wait
+# Healthcheck em TODOS os serviços: sem ele, `up --wait` só espera "running", não "pronto".
+# As imagens não têm curl/wget garantidos: os checks usam o próprio Node.
 services:
-  # ── PostgreSQL Database ─────────────────────────────────
+  # ── PostgreSQL ──────────────────────────────────────────
   db:
     image: postgres:16-alpine
+    # UTC explícito: colunas timestamp sem fuso comparadas com now() erram por horas em outro fuso.
+    command: ["postgres", "-c", "timezone=UTC"]
     environment:
       POSTGRES_USER: ${POSTGRES_USER:?POSTGRES_USER is required}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD is required}
@@ -12,77 +20,93 @@ services:
       test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
       interval: 5s
       timeout: 5s
-      retries: 5
+      retries: 10
     restart: unless-stopped
 
   # ── Backend (NestJS + GraphQL) ──────────────────────────
+  # Migrations: passo do deploy, `docker compose run --rm --no-deps backend pnpm --filter @repo/database db:migrate:deploy`.
   backend:
     build:
       context: .
       dockerfile: Dockerfile
       target: backend
     ports:
-      - "4050:4050"
+      - "127.0.0.1:4050:4050"
     environment:
-      - NODE_ENV=production
-      - PORT=4050
-      - DATABASE_URL=${DATABASE_URL:?DATABASE_URL is required}
-      - JWT_SECRET=${JWT_SECRET:?JWT_SECRET is required}
-      - CORS_ORIGINS=https://cms.<dominio>,https://<dominio>,https://www.<dominio>
-      # Must match the volume mount below. The production image runs from /app,
-      # so without this the server would write uploads to /app/uploads — the
-      # container's writable layer, wiped on every redeploy.
-      - UPLOADS_DIR=/app/apps/backend/uploads
+      NODE_ENV: production
+      PORT: "4050"
+      DATABASE_URL: ${DATABASE_URL:?DATABASE_URL is required}
+      JWT_SECRET: ${JWT_SECRET:?JWT_SECRET is required}
+      CORS_ORIGINS: ${CORS_ORIGINS:?CORS_ORIGINS is required}
+      # Tem que bater com o volume abaixo: sem isso os uploads vão para a camada
+      # gravável do container e somem no próximo deploy.
+      UPLOADS_DIR: /app/apps/backend/uploads
     volumes:
       - uploads:/app/apps/backend/uploads
     depends_on:
       db:
         condition: service_healthy
     healthcheck:
-      test: ["CMD-SHELL", "node -e \"const s = require('net').createConnection(4050, 'localhost'); s.on('connect', () => { s.destroy(); process.exit(0); }); s.on('error', () => process.exit(1));\""]
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:4050/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
       interval: 10s
       timeout: 5s
       retries: 15
       start_period: 30s
     restart: unless-stopped
 
-  # ── CMS (Next.js) ──────────────────────────────────────
+  # ── CMS (Next.js) ───────────────────────────────────────
+  # NEXT_PUBLIC_* só têm efeito como build args (embutidas no bundle); em `environment` não mudam nada.
   cms:
     build:
       context: .
       dockerfile: Dockerfile
       target: cms
       args:
-        - NEXT_PUBLIC_API_URL=${NEXT_PUBLIC_API_URL:?NEXT_PUBLIC_API_URL is required}
-        - NEXT_PUBLIC_GRAPHQL_PATH=${NEXT_PUBLIC_GRAPHQL_PATH:?NEXT_PUBLIC_GRAPHQL_PATH is required}
+        NEXT_PUBLIC_API_URL: ${NEXT_PUBLIC_API_URL:?NEXT_PUBLIC_API_URL is required}
+        NEXT_PUBLIC_GRAPHQL_PATH: ${NEXT_PUBLIC_GRAPHQL_PATH:-/graphql}
+        GIT_SHA: ${GIT_SHA:-dev}
+        BUILD_TIME: ${BUILD_TIME:-}
     ports:
-      - "4051:4051"
+      - "127.0.0.1:4051:4051"
     environment:
-      - NODE_ENV=production
-      - PORT=4051
-      - NEXT_PUBLIC_API_URL=${NEXT_PUBLIC_API_URL:?NEXT_PUBLIC_API_URL is required}
-      - NEXT_PUBLIC_GRAPHQL_PATH=${NEXT_PUBLIC_GRAPHQL_PATH:?NEXT_PUBLIC_GRAPHQL_PATH is required}
+      NODE_ENV: production
+      PORT: "4051"
+      # SSR fala com a API pela rede do compose, não pela borda pública.
+      API_INTERNAL_URL: http://backend:4050/graphql
     depends_on:
       backend:
         condition: service_healthy
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:4051/').then(r=>process.exit(r.status<500?0:1)).catch(()=>process.exit(1))"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 20s
     restart: unless-stopped
 
-  # ── Landing Page (Next.js) ──────────────────────────────
+  # ── Landing (Next.js) ───────────────────────────────────
   landing:
     build:
       context: .
       dockerfile: Dockerfile
       target: landing
       args:
-        - NEXT_PUBLIC_API_URL=${NEXT_PUBLIC_API_URL:?NEXT_PUBLIC_API_URL is required}
-        - NEXT_PUBLIC_GRAPHQL_PATH=${NEXT_PUBLIC_GRAPHQL_PATH:?NEXT_PUBLIC_GRAPHQL_PATH is required}
+        NEXT_PUBLIC_API_URL: ${NEXT_PUBLIC_API_URL:?NEXT_PUBLIC_API_URL is required}
+        NEXT_PUBLIC_GRAPHQL_PATH: ${NEXT_PUBLIC_GRAPHQL_PATH:-/graphql}
+        GIT_SHA: ${GIT_SHA:-dev}
+        BUILD_TIME: ${BUILD_TIME:-}
     ports:
-      - "4052:4052"
+      - "127.0.0.1:4052:4052"
     environment:
-      - NODE_ENV=production
-      - PORT=4052
-      - NEXT_PUBLIC_API_URL=${NEXT_PUBLIC_API_URL:?NEXT_PUBLIC_API_URL is required}
-      - NEXT_PUBLIC_GRAPHQL_PATH=${NEXT_PUBLIC_GRAPHQL_PATH:?NEXT_PUBLIC_GRAPHQL_PATH is required}
+      NODE_ENV: production
+      PORT: "4052"
+      API_INTERNAL_URL: http://backend:4050/graphql
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:4052/').then(r=>process.exit(r.status<500?0:1)).catch(()=>process.exit(1))"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 20s
     restart: unless-stopped
 
 volumes:

@@ -1,0 +1,8 @@
+@import 'tailwindcss';
+@import '@repo/brand/theme.css';
+@import '@repo/ui/styles.css';
+
+/* O Tailwind só gera classe que ele enxerga. Aponte para o código do pacote (relativo a este arquivo). */
+@source '../../../packages/ui/src';
+
+/* Nada de cor aqui. Estilo global do app que não é cor (ex.: scroll-margin) pode entrar. */

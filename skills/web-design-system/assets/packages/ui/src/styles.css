@@ -1,0 +1,108 @@
+/*
+ * Variáveis do shadcn/ui ligadas aos tokens da marca. Nenhuma cor literal mora aqui: cada variável
+ * do shadcn aponta para uma `--app-*` do @repo/brand, então tudo troca com <html data-theme>.
+ * Faltou variável? Crie o token no brand (tokens.ts, nos dois esquemas) e ligue aqui.
+ *
+ * O globals.css de cada app importa, NESTA ordem:
+ *   @import 'tailwindcss';
+ *   @import '@repo/brand/theme.css';
+ *   @import '@repo/ui/styles.css';
+ *   @source '../../../packages/ui/src';   ← caminho relativo ao globals.css; sem ele o Tailwind
+ *                                           não vê as classes usadas dentro do pacote
+ */
+@import 'tw-animate-css';
+
+/* `dark:` existe só para código copiado do shadcn funcionar; tela nova usa os tokens. */
+@custom-variant dark (&:where([data-theme='dark'], [data-theme='dark'] *));
+
+:root {
+  --background: var(--app-bg);
+  --foreground: var(--app-text);
+  --card: var(--app-surface);
+  --card-foreground: var(--app-text);
+  --popover: var(--app-surface-raised);
+  --popover-foreground: var(--app-text);
+  --primary: var(--app-primary);
+  --primary-foreground: var(--app-on-primary);
+  --secondary: var(--app-surface);
+  --secondary-foreground: var(--app-text);
+  --muted: var(--app-subtle);
+  --muted-foreground: var(--app-text-muted);
+  --accent: var(--app-subtle);
+  --accent-foreground: var(--app-text);
+  --destructive: var(--app-danger);
+  --destructive-foreground: var(--app-on-danger);
+  --border: var(--app-border);
+  --input: var(--app-border-strong);
+  --ring: var(--app-focus);
+  --chart-1: var(--app-primary-ink);
+  --chart-2: var(--app-info);
+  --chart-3: var(--app-success);
+  --chart-4: var(--app-warning);
+  --chart-5: var(--app-text-muted);
+  --sidebar: var(--app-surface);
+  --sidebar-foreground: var(--app-text);
+  --sidebar-primary: var(--app-primary);
+  --sidebar-primary-foreground: var(--app-on-primary);
+  --sidebar-accent: var(--app-subtle);
+  --sidebar-accent-foreground: var(--app-text);
+  --sidebar-border: var(--app-border);
+  --sidebar-ring: var(--app-focus);
+}
+
+@theme inline {
+  --radius: var(--radius-lg);
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-destructive-foreground: var(--destructive-foreground);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+  --color-chart-1: var(--chart-1);
+  --color-chart-2: var(--chart-2);
+  --color-chart-3: var(--chart-3);
+  --color-chart-4: var(--chart-4);
+  --color-chart-5: var(--chart-5);
+  --color-sidebar: var(--sidebar);
+  --color-sidebar-foreground: var(--sidebar-foreground);
+  --color-sidebar-primary: var(--sidebar-primary);
+  --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
+  --color-sidebar-accent: var(--sidebar-accent);
+  --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
+  --color-sidebar-border: var(--sidebar-border);
+  --color-sidebar-ring: var(--sidebar-ring);
+}
+
+@layer base {
+  * {
+    @apply border-border outline-ring/50;
+  }
+  body {
+    @apply bg-background text-foreground font-sans antialiased;
+  }
+  h1, h2, h3 {
+    @apply font-heading;
+  }
+  /* Movimento é enfeite: quem pediu menos movimento no sistema não recebe nenhum. */
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after {
+      animation-duration: 0.01ms !important;
+      animation-iteration-count: 1 !important;
+      transition-duration: 0.01ms !important;
+      scroll-behavior: auto !important;
+    }
+  }
+}

@@ -2,7 +2,6 @@
   "expo": {
     "name": "<Nome do App>",
     "slug": "<slug>",
-    "owner": "<conta-expo>",
     "scheme": "<scheme>",
     "version": "0.1.0",
     "orientation": "portrait",
@@ -14,15 +13,20 @@
       "bundleIdentifier": "<com.dominio.app>",
       "infoPlist": {
         "ITSAppUsesNonExemptEncryption": false
-      }
+      },
+      "appleTeamId": "<APPLE_TEAM_ID>",
+      "buildNumber": "1"
     },
     "android": {
       "package": "<com.dominio.app>",
       "adaptiveIcon": {
         "backgroundColor": "#0B0F19",
-        "foregroundImage": "./assets/adaptive-icon.png"
+        "foregroundImage": "./assets/android-icon-foreground.png",
+        "backgroundImage": "./assets/android-icon-background.png",
+        "monochromeImage": "./assets/android-icon-monochrome.png"
       },
-      "permissions": []
+      "permissions": [],
+      "versionCode": 1
     },
     "plugins": [
       "expo-router",
@@ -30,7 +34,12 @@
       "expo-secure-store",
       [
         "expo-splash-screen",
-        { "image": "./assets/splash-icon.png", "resizeMode": "contain", "backgroundColor": "#0B0F19", "imageWidth": 160 }
+        {
+          "image": "./assets/splash-icon.png",
+          "resizeMode": "contain",
+          "backgroundColor": "#0B0F19",
+          "imageWidth": 160
+        }
       ],
       "expo-status-bar"
     ],

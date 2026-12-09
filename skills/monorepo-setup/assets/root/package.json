@@ -5,10 +5,12 @@
     "build": "turbo run build",
     "dev": "turbo run dev",
     "lint": "turbo run lint",
+    "typecheck": "turbo run typecheck",
+    "test": "turbo run test",
     "clean": "turbo run clean",
-    "format": "prettier --write \"**/*.{ts,tsx,md,json}\"",
-    "docker:dev": "docker compose -f docker-compose.dev.yml up --build",
-    "docker:prod": "docker compose up --build -d"
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
+    "docker:dev": "docker compose -f docker-compose.dev.yml up --build"
   },
   "devDependencies": {
     "prettier": "^3.0.0",

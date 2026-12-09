@@ -1,0 +1,235 @@
+name: CI
+
+# Todo PR precisa reportar o check `ci`: nada de filtro `paths`/`branches` no pull_request (job
+# pulado por filtro nunca reporta e trava o merge). PR em conflito com a main não dispara nada:
+# o GitHub não monta o merge commit. A correção é mergear a main na branch.
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+# Por PR, um push novo cancela o run anterior. Na main cada merge mantém o seu.
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  contents: read
+
+env:
+  NEXT_TELEMETRY_DISABLED: '1'
+  TURBO_TELEMETRY_DISABLED: '1'
+  # Store do pnpm no disco do runner, no mesmo disco do _work (hard links). Escrita atômica:
+  # jobs paralelos instalando ao mesmo tempo não se atrapalham. Sem cache do Actions.
+  npm_config_store_dir: /srv/ci-cache/<app>/pnpm-store
+  # Cache do Turborepo fora do checkout: o actions/checkout apaga o .turbo a cada run.
+  TURBO_CACHE_DIR: /srv/ci-cache/<app>/turbo
+
+# Jobs lado a lado no pool de runners de CI (label <app>-ci); `ci` no fim é o check obrigatório.
+jobs:
+  checks:
+    name: lint, typecheck e migrations
+    runs-on: [self-hosted, <app>-ci]
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/setup
+
+      # Nome no padrão, timestamp sem repetição e nenhuma migration nova ordenando antes da última
+      # da main: senão um banco aplicaria numa ordem diferente da main.
+      - name: Check migrations
+        run: |
+          # Script da skill monorepo-setup (packages/database/scripts/check-migrations.mjs).
+          if [ "${{ github.event_name }}" = "pull_request" ]; then
+            git fetch --no-tags --depth=1 origin main
+            MIGRATIONS_BASE_REF=origin/main node packages/database/scripts/check-migrations.mjs
+          else
+            node packages/database/scripts/check-migrations.mjs
+          fi
+
+      - name: Lint
+        run: pnpm turbo run lint
+
+      - name: Typecheck
+        run: pnpm turbo run typecheck
+
+  test:
+    name: testes (com Postgres)
+    runs-on: [self-hosted, <app>-ci]
+    timeout-minutes: 20
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: ci
+          POSTGRES_PASSWORD: ci
+          POSTGRES_DB: ci
+          TZ: UTC
+        # Porta aleatória no host: outros jobs e projetos dividem a máquina.
+        ports:
+          - '5432'
+        options: >-
+          --cgroup-parent=github-runners.slice --cpus 2 --memory 1g
+          --health-cmd "pg_isready -U ci -d ci"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/setup
+
+      # Segredos só de teste, gerados por run e mascarados no log. A URL usa a porta sorteada.
+      - name: Segredos descartáveis
+        run: |
+          jwt=$(openssl rand -hex 32)
+          echo "::add-mask::$jwt"
+          echo "JWT_SECRET=$jwt" >> "$GITHUB_ENV"
+          echo "DATABASE_URL=postgresql://ci:ci@localhost:${{ job.services.postgres.ports['5432'] }}/ci" >> "$GITHUB_ENV"
+
+      # Via pnpm, não turbo: o modo estrito de env do turbo esconde DATABASE_URL das tasks.
+      - name: Testes
+        run: pnpm -r --if-present test
+
+  builds:
+    name: builds dos apps afetados
+    runs-on: [self-hosted, <app>-ci]
+    timeout-minutes: 20
+    steps:
+      # Profundidade 2: no PR, HEAD é o merge commit e HEAD^1 a ponta da main.
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+      - uses: ./.github/actions/setup
+
+      - name: Apps afetados
+        id: affected
+        # bash explícito liga o pipefail: script quebrado não pode virar "não builda nada".
+        shell: bash
+        run: |
+          if [ "${{ github.event_name }}" = "pull_request" ]; then
+            node scripts/affected.mjs --base HEAD^1 api web | tee -a "$GITHUB_OUTPUT"
+          else
+            printf 'api=true\nweb=true\n' | tee -a "$GITHUB_OUTPUT"
+          fi
+
+      - name: Build api
+        if: steps.affected.outputs.api == 'true'
+        run: pnpm turbo run build --filter=api
+
+      - name: Build web
+        if: steps.affected.outputs.web == 'true'
+        run: pnpm turbo run build --filter=web
+
+  # CI verde não prova que a imagem de produção sobe: dependência não declarada (pnpm estrito),
+  # provider sem registro no DI, migration quebrada. Aqui a imagem real sobe com banco vazio.
+  images:
+    name: imagens de produção
+    runs-on: [self-hosted, <app>-ci]
+    timeout-minutes: 30
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: ci
+          POSTGRES_PASSWORD: ci
+          POSTGRES_DB: ci
+        options: >-
+          --cgroup-parent=github-runners.slice --cpus 1 --memory 1g
+          --health-cmd "pg_isready -U ci -d ci"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      # Nomes por run: jobs simultâneos na mesma máquina nunca colidem.
+      API_IMAGE: <app>-api:ci-${{ github.run_id }}-${{ github.run_attempt }}
+      API_CONTAINER: test-<app>-api-${{ github.run_id }}-${{ github.run_attempt }}
+    steps:
+      - uses: actions/checkout@v4
+
+      # Builder persistente: o cache de camadas mora nele (sem cache type=gha, que sobe e baixa GB
+      # por run). Limitado pelo slice dos runners.
+      - uses: docker/setup-buildx-action@v3
+        with:
+          name: <app>-ci
+          keep-state: true
+          cleanup: false
+          driver-opts: |
+            cgroup-parent=github-runners.slice
+            cpu-quota=400000
+            cpu-period=100000
+            memory=8g
+          buildkitd-config-inline: |
+            [worker.oci]
+              gc = true
+              gckeepstorage = 20000
+
+      - name: Build das imagens de produção
+        env:
+          DOCKER_BUILD_RECORD_UPLOAD: 'false'
+        run: |
+          docker buildx build --load --target api -t "$API_IMAGE" .
+          docker buildx build --target web .
+
+      # O CMD da imagem é o de produção (migrate deploy + start). Rede do job, porta livre do loopback.
+      - name: Subir a api da imagem
+        run: |
+          secret=$(openssl rand -hex 32); echo "::add-mask::$secret"
+          docker run -d --name "$API_CONTAINER" \
+            --network ${{ job.services.postgres.network }} \
+            --cgroup-parent=github-runners.slice --cpus 2 --memory 2g \
+            -p 127.0.0.1::4000 \
+            -e NODE_ENV=production -e PORT=4000 -e JWT_SECRET="$secret" \
+            -e DATABASE_URL=postgresql://ci:ci@postgres:5432/ci \
+            "$API_IMAGE"
+          echo "API_URL=http://$(docker port "$API_CONTAINER" 4000/tcp | head -n1)" >> "$GITHUB_ENV"
+
+      - name: Esperar /health
+        run: |
+          for i in $(seq 1 60); do
+            [ "$(docker inspect -f '{{.State.Running}}' "$API_CONTAINER")" = true ] || { echo "container saiu"; exit 1; }
+            curl -sf "$API_URL/health" && { echo; echo "saudável em ~$((i * 2))s"; exit 0; }
+            sleep 2
+          done
+          echo "nunca respondeu /health"; exit 1
+
+      # A conf do proxy num nginx real com stubs no lugar dos apps (skill docker-nginx-cloudflare-proxy).
+      - name: Testar o vhost do proxy
+        env:
+          TEST_ID: ${{ github.run_id }}-${{ github.run_attempt }}
+          TEST_NETWORK: ${{ job.services.postgres.network }}
+        run: bash deploy/nginx/test-vhost.sh deploy/nginx/<app>.conf deploy/nginx/cases.tsv
+
+      - name: Logs da api
+        if: always()
+        run: docker logs "$API_CONTAINER" 2>&1 | tail -n 200 || true
+
+      # Sempre: container preso na rede do job impede o runner de removê-la.
+      - name: Limpar container e imagem do run
+        if: always()
+        run: |
+          docker rm -f "$API_CONTAINER" > /dev/null 2>&1 || true
+          docker rmi "$API_IMAGE" > /dev/null 2>&1 || true
+
+  workflows:
+    name: actionlint
+    runs-on: [self-hosted, <app>-ci]
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      # Labels dos runners self-hosted em .github/actionlint.yaml.
+      - name: actionlint
+        run: bash <(curl -fsSL https://raw.githubusercontent.com/rhysd/actionlint/main/scripts/download-actionlint.bash) && ./actionlint -color
+
+  # O check obrigatório. Sem checkout nem install: pode rodar no runner de deploy, quase sempre livre.
+  ci:
+    if: always()
+    needs: [checks, test, builds, images, workflows]
+    runs-on: [self-hosted, <app>, deploy]
+    timeout-minutes: 5
+    steps:
+      - name: Todos os jobs passaram
+        env:
+          RESULTS: ${{ join(needs.*.result, ' ') }}
+        run: |
+          echo "$RESULTS"
+          for r in $RESULTS; do [ "$r" = success ] || exit 1; done

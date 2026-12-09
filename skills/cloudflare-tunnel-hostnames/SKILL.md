@@ -1,6 +1,6 @@
 ---
 name: cloudflare-tunnel-hostnames
-description: Publica hostnames novos num Cloudflare Tunnel já existente pela linha de comando, sem abrir o painel - login do cloudflared na zona certa, hostname no ingress do túnel, CNAME proxied via `cloudflared tunnel route dns`, Cloudflare Access com allowlist de e-mails e validação de fora. Use sempre que o usuário pedir "aponta o subdomínio pro túnel", "cria o CNAME", "coloca o staging no ar", "protege com Access/allowlist", "logar na zona X do cloudflared", ou quando o `tunnel route dns` criou o registro na zona errada (`x.outrazona.com.zona-antiga.dev`). Complementa a skill docker-nginx-cloudflare-proxy, que para no "faça no painel".
+description: Publica hostnames novos num Cloudflare Tunnel já existente pela linha de comando, sem abrir o painel - login do cloudflared na zona certa, hostname no ingress do túnel, CNAME proxied via `cloudflared tunnel route dns`, Cloudflare Access com allowlist de e-mails e validação de fora. Use sempre que o usuário pedir "aponta o subdomínio pro túnel", "cria o CNAME", "coloca o staging no ar", "protege com Access/allowlist", "logar na zona X do cloudflared", ou quando o `tunnel route dns` criou o registro na zona errada (`x.outrazona.com.zona-antiga.dev`). Inclui um script idempotente que põe um host inteiro no ar (env, nginx, ingress com backup, CNAME, Access). Complementa a skill docker-nginx-cloudflare-proxy, que para no "faça no painel".
 ---
 
 # Hostnames num Cloudflare Tunnel pela CLI
@@ -22,6 +22,29 @@ Colocar `app.exemplo.com` no ar exige **três coisas na Cloudflare**, todas auto
 Mais o nginx do proxy (`server_name` + `proxy_pass`), que é a skill `docker-nginx-cloudflare-proxy`.
 
 Se a máquina já tem o token de deploy em `<proxy>/cloudflare.env` (pré-requisitos da skill `docker-nginx-cloudflare-proxy`), prefira os scripts de lá para ingress e DNS: `cf-tunnel-add.sh` faz backup e confere os outros sites, e `cf-dns.sh` acha a zona pelo token e não apaga registro legado sem confirmação. Esta skill continua sendo o caminho sem esse token e para o Access.
+
+**O agente cria o hostname sozinho, com a credencial que a máquina já tem** (`cloudflare.env`, `cert.pem` da zona, `access-token`). Descubra qual existe (`ls`, nunca `cat`) e use o script correspondente. Não peça à pessoa para abrir o painel, criar o CNAME ou colar token: só volte para ela se nenhuma credencial cobre a zona, ou para decisões (apagar registro legado, quem entra na allowlist).
+
+## Host completo num comando
+
+`scripts/cf-host-up.sh` junta tudo o que um host novo precisa, idempotente (cada passo confere antes de mudar; rodar de novo não duplica):
+
+```bash
+bash scripts/cf-host-up.sh --host app-stg.exemplo.com --tunnel <tunel> \
+  --env-file /srv/<app>-stg/.env \
+  --set APP_URL=https://app-stg.exemplo.com \
+  --append-csv CORS_ORIGINS=https://app-stg.exemplo.com \
+  --upstream <app>-stg-app:3000 --proxy-conf <proxy>/nginx/conf.d/<app>-stg.conf \
+  --access-like stg.exemplo.com
+```
+
+1. **`.env` do app**: acrescenta variáveis ausentes (nunca reescreve uma existente) e a origem nova em listas CSV, com backup antes da primeira mudança. Lista CSV ausente no arquivo é erro: gravar só a origem nova substituiria o padrão do compose com todas as outras. Nunca imprime valor.
+2. **nginx do proxy**: `--vhost deploy/nginx/<app>.conf` instala o vhost do repo; `--upstream` acrescenta um server block com upstream por variável. Backup, `nginx -t`, restauração se falhar.
+3. **Ingress**: `cf-add-hostname.sh`, que guarda a config do túnel antes do PUT.
+4. **DNS**: só roda `route dns` se o cert enxerga a zona do host.
+5. **Access**: `--access-emails`, `--access-like <host>` (copia a allowlist de outro host) ou `--public`. Uma das três é obrigatória: host de staging nunca sai aberto por esquecimento.
+
+Rode **antes** do primeiro deploy que usa o host: URLs públicas (`NEXT_PUBLIC_*`) entram na imagem no build.
 
 ## Credenciais e o que cada uma enxerga
 
@@ -55,7 +78,7 @@ Pré-requisitos: proxy + túnel rodando (`docker ps` mostra `proxy-nginx` e `pro
 
 ### 1. nginx do proxy
 
-Um `server {}` por hostname em `<proxy>/nginx/conf.d/<projeto>.conf`, `proxy_pass` para o container do app, `nginx -t && nginx -s reload`. Prova sem DNS:
+Um `server {}` por hostname, `proxy_pass` por variável + `resolver 127.0.0.11` para o container do app, `nginx -t && nginx -s reload`. Se o app versiona o vhost no repo (`deploy/nginx/<app>.conf`, skill `docker-nginx-cloudflare-proxy`), acrescente o host lá e deixe o deploy instalar. Prova sem DNS:
 
 ```bash
 curl -s -o /dev/null -w '%{http_code}\n' -H 'Host: app.exemplo.com' http://127.0.0.1/
@@ -67,7 +90,7 @@ curl -s -o /dev/null -w '%{http_code}\n' -H 'Host: app.exemplo.com' http://127.0
 bash scripts/cf-add-hostname.sh <nome-do-tunel> app.exemplo.com api.exemplo.com
 ```
 
-Lista o ingress resultante (regras antigas preservadas, catch-all `http_status:404` por último) e faz o `PUT`. Se o túnel é gerenciado por config local (`config.yml`) em vez de token/painel, edite o arquivo e reinicie o `cloudflared` em vez de usar o script.
+Lista o ingress resultante (regras antigas preservadas, catch-all `http_status:404` por último) e faz o `PUT`. Hostname que já está no ingress não gera PUT. Antes de mudar, a config atual vai para `~/.cloudflared/tunnel-config-backups/<túnel>-<data>.json`: a config é **uma só para todos os sites do túnel**, e um PUT errado derruba os outros. Voltar: `PUT` desse arquivo no mesmo endpoint. Se o túnel é gerenciado por config local (`config.yml`) em vez de token/painel, edite o arquivo e reinicie o `cloudflared` em vez de usar o script.
 
 ### 3. CNAME na zona
 
@@ -85,6 +108,8 @@ bash scripts/cf-access-allowlist.sh app.exemplo.com "exemplo staging" pessoa@exe
 ```
 
 Cria o app self-hosted (ou reaproveita pelo hostname) e grava/atualiza a policy `allowlist`. Não proteja hostnames que o app público chama (API do mobile/web, webhooks): o browser passa pelo Access, um `fetch` de outro domínio não.
+
+API de staging atrás do Access, chamada pelo front de outro host: `PREFLIGHT_BYPASS=1 bash scripts/cf-access-allowlist.sh ...` liga `options_preflight_bypass`. O preflight CORS (`OPTIONS`) não leva cookie e seria barrado. Health de host atrás do Access só de dentro do servidor (`curl -H 'Host: <host>' http://127.0.0.1/`); de fora vem 302.
 
 O IdP precisa estar configurado na conta (Google, One-time PIN...). Sem IdP o usuário vê o login do Access e não consegue passar.
 

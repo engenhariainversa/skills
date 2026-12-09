@@ -10,6 +10,8 @@
     "db:push": "echo '\\n❌ db:push is DISABLED. It bypasses migration history and desyncs prod.\\n   Use:  pnpm --filter @repo/database db:migrate:dev --name <descriptive>\\n' && exit 1",
     "db:seed": "tsx prisma/seed.ts",
     "db:migrate:dev": "prisma migrate dev",
+    "db:migrate:new": "node scripts/new-migration.mjs",
+    "db:migrate:lint": "node scripts/check-migrations.mjs",
     "db:migrate:deploy": "prisma migrate deploy",
     "db:migrate:status": "prisma migrate status",
     "db:migrate:resolve": "prisma migrate resolve",

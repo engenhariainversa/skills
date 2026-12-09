@@ -2,8 +2,12 @@
   "name": "@repo/eslint-config",
   "version": "0.0.0",
   "private": true,
-  "main": "base.js",
+  "type": "module",
+  "exports": {
+    "./next": "./next.mjs"
+  },
   "dependencies": {
-    "eslint-config-next": "14.2.3"
+    "eslint": "^9.0.0",
+    "eslint-config-next": "^16.0.0"
   }
 }

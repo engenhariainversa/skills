@@ -1,0 +1,37 @@
+{
+  "name": "@repo/brand",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "main": "./dist/index.cjs",
+  "module": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "import": { "types": "./dist/index.d.ts", "default": "./dist/index.js" },
+      "require": { "types": "./dist/index.d.cts", "default": "./dist/index.cjs" }
+    },
+    "./tailwind-preset": {
+      "import": { "types": "./dist/tailwind.preset.d.ts", "default": "./dist/tailwind.preset.js" },
+      "require": { "types": "./dist/tailwind.preset.d.cts", "default": "./dist/tailwind.preset.cjs" }
+    },
+    "./theme.css": "./src/theme.css",
+    "./logo.svg": "./src/logo.svg"
+  },
+  "files": ["dist", "src/theme.css", "src/*.svg"],
+  "scripts": {
+    "build": "tsup src/index.ts src/tailwind.preset.ts --format esm,cjs --dts --clean",
+    "gen:css": "tsx scripts/gen-css.ts",
+    "contrast": "tsx scripts/contrast.ts",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "vitest run"
+  },
+  "devDependencies": {
+    "@repo/tsconfig": "workspace:*",
+    "@types/node": "^22.13.0",
+    "tsup": "^8.5.0",
+    "tsx": "^4.20.0",
+    "typescript": "^5.9.0",
+    "vitest": "^3.2.0"
+  }
+}

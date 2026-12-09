@@ -29,7 +29,7 @@ export function LoginScreen() {
           onChangeText={setPassword}
         />
         {error ? <Text className="text-app-danger">{error}</Text> : null}
-        <Pressable accessibilityRole="button" className="items-center rounded-xl bg-app-accent py-3" disabled={busy} onPress={() => void login(email, password)}>
+        <Pressable accessibilityRole="button" className="items-center rounded-xl bg-app-primary py-3" disabled={busy} onPress={() => void login(email, password)}>
           {busy ? <ActivityIndicator color="white" /> : <Text className="font-semibold text-white">Continuar</Text>}
         </Pressable>
       </View>

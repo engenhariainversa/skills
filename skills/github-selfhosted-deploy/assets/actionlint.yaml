@@ -1,0 +1,7 @@
+# Labels dos runners self-hosted deste repo. Sem esta lista o actionlint acusa todo `runs-on`
+# com label próprio como desconhecido. Copie para .github/actionlint.yaml.
+self-hosted-runner:
+  labels:
+    - <app>
+    - <app>-ci
+    - deploy

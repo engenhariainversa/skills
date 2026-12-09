@@ -9,7 +9,7 @@ export default function Home() {
     <Screen>
       <Text className="text-2xl font-bold text-app-text">Olá!</Text>
       <Pressable accessibilityRole="button" className="mt-6" onPress={() => void logout()}>
-        <Text className="text-app-accent">Sair</Text>
+        <Text className="text-app-primary">Sair</Text>
       </Pressable>
     </Screen>
   );

@@ -1,7 +1,13 @@
 node_modules
+**/node_modules
 .next
+**/.next
 dist
+**/dist
 .turbo
+**/.turbo
+.pnpm-store
+coverage
 build
 .git
 .gitignore
@@ -9,3 +15,7 @@ build
 .env*
 !.env.example
 uploads
+# Com app mobile: fora do contexto, menos o manifest (o stage deps precisa dele para o lockfile bater).
+# Se usar o target mobile-web, troque as duas linhas por apps/mobile/node_modules e apps/mobile/ios|android.
+# apps/mobile/*
+# !apps/mobile/package.json

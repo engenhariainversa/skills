@@ -7,11 +7,16 @@ Skills do [Claude Code](https://code.claude.com) que capturam, passo a passo, co
 | [`nextjs-docker-bootstrap`](skills/nextjs-docker-bootstrap/SKILL.md) | Cria e roda um Next.js (App Router, TS, Tailwind, pnpm) **sem instalar Node na máquina**. Dockerfile multi-stage, compose com profiles `dev` (hot reload) e `prod` (standalone). |
 | [`docker-nginx-cloudflare-proxy`](skills/docker-nginx-cloudflare-proxy/SKILL.md) | Um nginx como proxy reverso por domínio e Cloudflare Tunnel na entrada, sem abrir portas no roteador. Criação do proxy e inclusão de novos apps. **Pré-requisitos de Cloudflare** (token de deploy com escopo mínimo em `cloudflare.env`) e scripts por API: validação só leitura, ingress no túnel compartilhado com backup/diff/verificação dos outros sites e DNS que não apaga legado sem confirmação. |
 | [`cloudflare-tunnel-hostnames`](skills/cloudflare-tunnel-hostnames/SKILL.md) | Hostname novo num túnel existente **pela CLI**: login do `cloudflared` na zona certa, ingress, CNAME via `tunnel route dns`, Access com allowlist de e-mails e validação de fora. |
-| [`github-selfhosted-deploy`](skills/github-selfhosted-deploy/SKILL.md) | Push na `main` → runner self-hosted no servidor → `docker compose --profile prod up -d --build` → health check. Pré-requisitos da máquina (segredos compartilhados como `smtp.env`, permissões do Claude Code) e registro do runner por script, com um único bloco de sudo para a pessoa. |
-| [`monorepo-setup`](skills/monorepo-setup/SKILL.md) | Monorepo pnpm workspaces + Turborepo (`apps/` + `packages/`): Next.js + NestJS GraphQL (code-first, **Subscriptions via WebSocket desde o dia 1**, guard único HTTP/WS) + Prisma compartilhados, client Apollo HTTP+WS em `@repo/graphql`, um Dockerfile multi-target, compose dev/prod e deploy com secrets. Inclui checklist para adicionar app/package e **regras para vários agentes em paralelo** (schema Prisma por domínio, CI de PR que sobe a imagem de produção, ordem de migrations). |
+| [`github-selfhosted-deploy`](skills/github-selfhosted-deploy/SKILL.md) | Push na `main` → runner self-hosted → `.env` gerado no servidor (fora do checkout) → migration em container avulso → `up --wait` → health de dentro e pelo proxy → **rollback automático para `:previous`** (testável por `workflow_dispatch`). Variante blue-green. **CI em runner self-hosted** (pool separado do deploy, slice do systemd, Postgres em porta aleatória, agregador `ci`, job que sobe as imagens de produção). Registro do runner por script, com um único bloco de sudo. |
+| [`monorepo-setup`](skills/monorepo-setup/SKILL.md) | Monorepo pnpm workspaces + Turborepo (`apps/` + `packages/` com `brand`, `ui`, `database`, `graphql`, `api-contract`): Next.js + NestJS GraphQL (**Subscriptions via WebSocket desde o dia 1**) + Prisma, um Dockerfile multi-target, compose dev/prod com `${VAR:?}` e healthcheck em todo serviço, check de migrations, `CLAUDE.md` com o processo do agente e `docs/lessons`/`docs/decisions`. Regras para **vários agentes em paralelo**. |
 | [`nextjs-server-action-form`](skills/nextjs-server-action-form/SKILL.md) | Formulário com Server Action + `useActionState`, validação por campo, honeypot, persistência em JSON e teste por `curl`. |
 | [`vector-db-pgvector`](skills/vector-db-pgvector/SKILL.md) | Busca por similaridade no próprio Postgres: imagem com pgvector (e variante com PostGIS), serviço de embeddings local (fastembed, CPU, 384 dim), Prisma com `Unsupported` + SQL cru, k-NN por cosseno, sweeper, calibração de limiar e dedup de conteúdo gerado por agente. |
-| [`react-native-mobile-app`](skills/react-native-mobile-app/SKILL.md) | App Expo (SDK 57, RN 0.86) com expo-router em `apps/mobile`: layout só com NativeWind/Tailwind (tokens claro/escuro), estado só em zustand com MMKV + SecureStore, client de API com modo mock e contrato zod compartilhado, Jest em dois projetos e build no EAS. |
+| [`react-native-mobile-app`](skills/react-native-mobile-app/SKILL.md) | App Expo (SDK 57, RN 0.86) com expo-router em `apps/mobile`: NativeWind com os tokens da marca, estado só em zustand com MMKV + SecureStore, client de API com modo mock e contrato zod compartilhado, Jest em dois projetos, push e armadilhas do RN. |
+| [`mobile-release`](skills/mobile-release/SKILL.md) | Publicação do app **sem EAS**: build local (xcodebuild + chave da App Store Connect, Gradle com assinatura injetada e senha no Keychain), perfis de ambiente, URL da API conferida no binário, **OTA em servidor próprio** (manifest assinado, `runtimeVersion` por fingerprint, canais, produção a partir de tag), ficha da loja versionada com sync por API e checklist de conformidade (excluir conta, Sign in with Apple, conta de revisão, UIScene). |
+| [`store-assets`](skills/store-assets/SKILL.md) | Ícones, splash e adaptive gerados do SVG da marca; screenshots e capas por Playwright sobre o app web em modo demo, nos tamanhos oficiais e validados; **página no admin para baixar os assets**; ícones web e OG por `next/og`; logo de e-mail inline. |
+| [`web-design-system`](skills/web-design-system/SKILL.md) | `packages/brand` (tokens semânticos claro/escuro como fonte única → `theme.css` Tailwind v4 + preset NativeWind, contraste AA testado) e `packages/ui` (shadcn/ui tematizado), tema por cookie sem flash, fontes locais, catálogo `/dev/components`, teste que barra cor solta e regras de direção visual. |
+| [`spa-app-shell`](skills/spa-app-shell/SKILL.md) | **Padrão de todo painel web** (app, CMS, admin): sidebar recolhível em ícones, topbar na altura da logo com breadcrumb e ações (`PageBar`), conteúdo 100% de largura, perfil no rodapé. E o **subdomínio m.**: redirecionamento por dispositivo no nginx (celular → m., desktop → versão desktop) com escape hatch, testado com nginx real. |
+| [`project-baseline`](skills/project-baseline/SKILL.md) | Confere um projeto contra o padrão de todas as skills e entrega o que falta, com prioridade (P0/P1/P2) e a skill que resolve cada item. Também serve de roteiro de pré-requisitos para projeto novo. |
 
 ## Instalar
 
@@ -40,14 +45,17 @@ Só para um projeto: os mesmos links em `.claude/skills/` dentro do repositório
 
 ## Fluxo completo de um projeto novo
 
-1. `nextjs-docker-bootstrap` (app único) ou `monorepo-setup` (landing + cms + api no mesmo repo): scaffold + Docker (dev e prod).
-2. `nextjs-server-action-form`: se houver formulário.
-3. `docker-nginx-cloudflare-proxy`: app na rede `proxy`, conf do nginx, hostname no túnel.
-4. `github-selfhosted-deploy`: workflow + runner; a partir daí, push publica.
+0. `project-baseline`: percorra o checklist como roteiro; as linhas P0 são o mínimo para ir a produção.
+1. `nextjs-docker-bootstrap` (app único) ou `monorepo-setup` (landing + painéis + api no mesmo repo): scaffold + Docker (dev e prod).
+2. `web-design-system` antes das telas, depois `spa-app-shell` em todo painel (e o subdomínio m., se houver versão mobile web).
+3. `nextjs-server-action-form`: se houver formulário.
+4. `docker-nginx-cloudflare-proxy` + `cloudflare-tunnel-hostnames`: vhost versionado no repo, hostname no túnel.
+5. `github-selfhosted-deploy`: CI e deploy com rollback; a partir daí, push publica.
+6. App nativo: `react-native-mobile-app`, `mobile-release` (OTA configurado antes do 1º build) e `store-assets`.
 
-Opcionais: `vector-db-pgvector` quando o backend precisa de similaridade semântica (memória de agente, dedup); `react-native-mobile-app` quando há app nativo consumindo a API.
+Opcional: `vector-db-pgvector` quando o backend precisa de similaridade semântica (memória de agente, dedup).
 
-Antes do primeiro deploy numa máquina, cumpra os pré-requisitos das skills `docker-nginx-cloudflare-proxy` e `github-selfhosted-deploy` (token de deploy da Cloudflare, arquivos de segredos compartilhados, regras de permissão). Com eles, o agente faz o deploy inteiro; sobra para quem opera só o `sudo` do runner, trocar nameservers no registrador e aprovar a remoção de registros DNS legados.
+Antes do primeiro deploy numa máquina, cumpra os pré-requisitos das skills `docker-nginx-cloudflare-proxy` e `github-selfhosted-deploy` (token de deploy da Cloudflare, arquivos de segredos compartilhados, runners, regras de permissão). Com eles, o agente faz o deploy inteiro; sobra para quem opera só o `sudo` do runner, trocar nameservers no registrador, aprovar a remoção de registros DNS legados e as contas das lojas (Apple Developer, Play Console).
 
 ## Estrutura
 
@@ -55,8 +63,8 @@ Antes do primeiro deploy numa máquina, cumpra os pré-requisitos das skills `do
 .claude-plugin/        plugin.json + marketplace.json (instalação via /plugin)
 skills/<nome>/
   SKILL.md             instruções (frontmatter name + description define quando a skill dispara)
-  assets/              templates prontos para copiar (Dockerfile, compose, nginx, workflow, app Expo)
-  references/          material lido sob demanda (runner, Let's Encrypt, rollout do pgvector, EAS)
+  assets/              templates prontos para copiar (Dockerfile, compose, nginx, workflow, app Expo, shell, tokens)
+  references/          material lido sob demanda (runner, CI, rollback, Let's Encrypt, OTA, lojas, rollout do pgvector)
 ```
 
 ## Contribuir

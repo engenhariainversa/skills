@@ -3,8 +3,12 @@ node_modules
 dist
 .turbo
 build
+coverage
 *.tsbuildinfo
+.pnpm-store
 .env
+.env.*
+!.env.example
 *.db
 *.db-journal
 uploads/

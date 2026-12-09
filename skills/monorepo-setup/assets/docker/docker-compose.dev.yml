@@ -2,8 +2,12 @@ services:
   # ── PostgreSQL Database ─────────────────────────────────
   db:
     image: postgres:16-alpine
+    # UTC como em produção e no CI (testes que comparam timestamp sem fuso com now() dependem disso).
+    command: ["postgres", "-c", "timezone=UTC"]
     ports:
-      - "5433:5432"
+      # Porta por worktree: duas cópias do repo no mesmo host não podem dividir a 5433
+      # (o teste de uma cairia no banco da outra). Troque no .env local, não aqui.
+      - "${POSTGRES_DEV_PORT:-5433}:5432"
     environment:
       POSTGRES_USER: <projeto>
       POSTGRES_PASSWORD: <projeto>_dev
@@ -21,6 +25,7 @@ services:
     build:
       context: .
       dockerfile: Dockerfile.dev
+    # Em dev as migrations rodam no boot (conveniência); em produção são um passo do deploy.
     command: sh -c "pnpm --filter @repo/database build && pnpm --filter @repo/database db:migrate:deploy && pnpm --filter @repo/database db:seed && pnpm --filter backend dev"
     ports:
       - "4050:4050"
