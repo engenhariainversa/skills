@@ -7,7 +7,7 @@ Pré-requisitos: `gh` autenticado com permissão de admin no repo, Docker acess�
 Uma pasta por runner. Use a mesma versão dos runners já instalados (`<pasta>/config.sh --version`) ou a mais recente em https://github.com/actions/runner/releases.
 
 ```bash
-mkdir -p /mnt/hd2tb/github-runner-<app> && cd /mnt/hd2tb/github-runner-<app>
+mkdir -p "${RUNNER_BASE:-$HOME}/actions-runner-<app>" && cd "${RUNNER_BASE:-$HOME}/actions-runner-<app>"
 curl -fsSL -o runner.tar.gz https://github.com/actions/runner/releases/download/v2.337.0/actions-runner-linux-x64-2.337.0.tar.gz
 tar xzf runner.tar.gz && rm runner.tar.gz
 ```
@@ -47,7 +47,7 @@ Um job que estava `queued` é pego automaticamente assim que o runner fica `onli
 ## Remover
 
 ```bash
-cd /mnt/hd2tb/github-runner-<app>
+cd "${RUNNER_BASE:-$HOME}/actions-runner-<app>"
 sudo ./svc.sh stop && sudo ./svc.sh uninstall
 ./config.sh remove --token "$(gh api -X POST repos/<owner>/<repo>/actions/runners/remove-token --jq .token)"
 ```
