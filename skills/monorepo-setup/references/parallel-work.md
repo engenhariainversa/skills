@@ -63,9 +63,9 @@ A estrutura do repo precisa deixar cada história escrever em arquivos próprios
 
 ### Merge e deploy
 
-- **Quem mescla é a automação, com CI verde**, não o agente da história. O agente abre o PR e para. Isso serializa os merges e mantém a `main` sempre deployável.
-- Se o fluxo exige que o agente mescle (ex.: não há automação), a permissão tem que estar liberada no Claude Code da máquina (`Bash(gh pr merge:*)` em `permissions.allow`); senão o agente trava num prompt que ninguém vê.
-- **Deploy que falha pausa a automação.** Depois da correção, alguém precisa retomá-la explicitamente; se ninguém retomar, o trabalho para sem aviso. Ao corrigir um deploy quebrado, inclua "retomar a automação" no checklist do card da correção.
+- **Quem mescla é a automação, com CI verde**, não o agente da história. "Automação" aqui é o que você usa para mesclar sem o agente: merge queue ou auto-merge do GitHub (`gh pr merge --auto`), um bot, um orquestrador de agentes ou uma pessoa revisando. O agente abre o PR e para. Isso serializa os merges e mantém a `main` sempre deployável.
+- Se o fluxo exige que o agente mescle (ex.: não há merge queue, auto-merge nem bot), a permissão tem que estar liberada no Claude Code da máquina (`Bash(gh pr merge:*)` em `permissions.allow`); senão o agente trava num prompt que ninguém vê.
+- **Se a sua automação pausa quando um deploy falha** (muitos bots e orquestradores fazem isso, e convém que façam), depois da correção alguém precisa retomá-la explicitamente; se ninguém retomar, o trabalho para sem aviso. Ao corrigir um deploy quebrado, inclua "retomar a automação" no checklist do card da correção.
 
 ## Checklist ao planejar um épico com vários agentes
 
@@ -74,4 +74,4 @@ A estrutura do repo precisa deixar cada história escrever em arquivos próprios
 3. No máximo 2–3 em paralelo, em apps/domínios diferentes, todas saindo da `main` atual.
 4. O repo já tem schema em pasta, módulo por domínio, exports por subcaminho e `docs/decisions/` por card (se não tem, essa é a primeira história, sozinha).
 5. `pr-check.yml` ativo e exigido na proteção da `main` antes de soltar o primeiro agente.
-6. Merge pela automação; alguém responsável por retomar a automação quando um deploy falhar.
+6. Merge pela automação (merge queue, auto-merge ou bot); se ela pausa quando um deploy falha, alguém responsável por retomá-la.

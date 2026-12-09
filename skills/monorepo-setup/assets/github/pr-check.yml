@@ -3,7 +3,7 @@ name: PR check
 # Roda em todo PR para a main. Pega o que typecheck/lint não pegam e que antes só aparecia
 # no deploy: provider Nest sem registro no módulo (o backend morre no boot), dependência fora
 # do package.json (a imagem usa --frozen-lockfile), migration fora de ordem ou que não
-# reconstrói o schema. Exija este check na proteção da main e deixe a automação mesclar.
+# reconstrói o schema. Exija este check na proteção da main e deixe a merge queue/auto-merge mesclar.
 #
 # Runner hospedado do GitHub de propósito: o compose publica as mesmas portas da produção
 # e o CI não deve disputar a máquina com o deploy no runner self-hosted.

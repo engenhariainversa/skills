@@ -114,8 +114,8 @@ Antes de dividir o trabalho em épicos e soltar mais de um agente no repo, leia 
 - história sai da `main` e volta para a `main` em PR pequeno; épico é agrupamento no quadro, não branch;
 - uma história por vez por padrão; 2–3 em paralelo só em áreas diferentes; história que toca schema ou dependências vai para a fila; só começa quando as dependências estão na `main`;
 - schema em pasta, módulo por domínio, exports por subcaminho, decisões por card (acima);
-- merge pela automação com CI verde, não pelo agente (se o agente precisar mesclar, libere `gh pr merge` nas permissões do Claude Code da máquina);
-- deploy que falha pausa a automação: retomá-la faz parte da correção, senão o trabalho para sem aviso.
+- merge pela automação com CI verde (merge queue, auto-merge do GitHub ou bot), não pelo agente (se o agente precisar mesclar, libere `gh pr merge` nas permissões do Claude Code da máquina);
+- se essa automação pausa quando um deploy falha, retomá-la faz parte da correção, senão o trabalho para sem aviso.
 
 ## Adicionar um app ou package
 

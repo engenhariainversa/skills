@@ -32,4 +32,4 @@ Instruções para o Claude Code neste repositório.
   - pacotes compartilhados: export por subcaminho do domínio (`@repo/graphql/<dominio>`), não no `index.ts` da raiz;
   - decisão de arquitetura: `docs/decisions/<CARD>-<slug>.md`, sem numeração global.
 - Conflito no `pnpm-lock.yaml`: aceite o da `main` e rode `pnpm install` de novo; nunca edite o lockfile à mão.
-- Abra o PR e pare: quem mescla é a automação com o `PR check` verde, salvo instrução explícita.
+- Abra o PR e pare: quem mescla é a automação do repo (merge queue, auto-merge ou bot) com o `PR check` verde, salvo instrução explícita.
