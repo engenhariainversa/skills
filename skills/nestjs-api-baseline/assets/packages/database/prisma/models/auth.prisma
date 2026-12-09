@@ -1,0 +1,81 @@
+// Models da base de segurança. Ajuste nomes e relações ao projeto; os índices e os campos de
+// estado (consumedAt, revokedAt, usedAt) são o que faz o consumo atômico funcionar.
+
+model User {
+  id              String    @id @default(uuid())
+  email           String    @unique
+  emailVerifiedAt DateTime?
+  isActive        Boolean   @default(true)
+  createdAt       DateTime  @default(now())
+
+  loginCodes     LoginCode[]
+  refreshTokens  RefreshToken[]
+  oneTimeTokens  OneTimeToken[]
+}
+
+/// Código de login por e-mail. Só o hash (sha256 + pepper).
+model LoginCode {
+  id         String    @id @default(uuid())
+  userId     String
+  user       User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  codeHash   String
+  attempts   Int       @default(0)
+  expiresAt  DateTime
+  consumedAt DateTime?
+  createdAt  DateTime  @default(now())
+
+  @@index([userId, consumedAt])
+}
+
+/// Refresh token opaco. `familyId` agrupa as rotações de um login.
+model RefreshToken {
+  id        String    @id @default(uuid())
+  userId    String
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  tokenHash String    @unique
+  familyId  String
+  device    String?
+  expiresAt DateTime
+  revokedAt DateTime?
+  createdAt DateTime  @default(now())
+
+  @@index([familyId])
+  @@index([userId])
+}
+
+enum OneTimeTokenKind {
+  EMAIL_VERIFICATION
+  PASSWORD_RESET
+}
+
+/// Link de uso único enviado por e-mail.
+model OneTimeToken {
+  id        String           @id @default(uuid())
+  kind      OneTimeTokenKind
+  userId    String
+  user      User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+  tokenHash String           @unique
+  expiresAt DateTime
+  usedAt    DateTime?
+  createdAt DateTime         @default(now())
+
+  @@index([userId])
+}
+
+/// Chave de API. Só o sha256; `prefix` + `last4` para exibir.
+model ApiKey {
+  id             String    @id @default(uuid())
+  ownerId        String
+  name           String
+  hash           String    @unique
+  prefix         String
+  last4          String
+  scopes         String[]
+  allowedDomains String[]  @default([])
+  expiresAt      DateTime?
+  lastUsedAt     DateTime?
+  revokedAt      DateTime?
+  createdAt      DateTime  @default(now())
+
+  @@index([ownerId])
+}

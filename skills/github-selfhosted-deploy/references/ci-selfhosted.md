@@ -23,7 +23,27 @@ A CI não pode tirar CPU/RAM da produção da mesma máquina. Todos os runners r
 
 Sem o `cgroup-parent`, o container do job nasce fora do slice: o runner fica limitado e o Postgres e o build dele não.
 
-Alternativa (variante): runner dentro de um Docker-in-Docker próprio, com `cpus`/`mem_limit` no compose e um Docker separado do da produção. Isola mais (o job não enxerga os containers de produção), custa cache e disco duplicados. Se usar o Docker do host, nunca use nome de projeto compose ou container igual ao de produção: prefixe com `test-` e o `run_id`.
+Alternativa: runner dentro de um Docker-in-Docker próprio (próxima seção). Isola mais (o job não enxerga os containers de produção), custa cache e disco duplicados. Se usar o Docker do host, nunca use nome de projeto compose ou container igual ao de produção: prefixe com `test-` e o `run_id`.
+
+### Variante: runner em Docker-in-Docker
+
+Escolha quando o job mexe com Docker (compose, `docker run`, imagens de produção) e um engano de nome poderia parar ou apagar um container de produção. Arquivos: `assets/ci-runner/{docker-compose.yml,Dockerfile,entrypoint.sh}` (vão para `infra/ci-runner/` no repo) e `assets/scripts/{assert-ci-docker.sh,ci-docker-cleanup.sh}`.
+
+- **`dind` privilegiado com teto**: `privileged: true` (o dockerd precisa), `cpus`/`mem_limit` no serviço, storage em volume próprio. Os jobs falam com ele por `DOCKER_HOST=tcp://127.0.0.1:2375`, sem TLS e só no loopback do dind.
+- **Runner em `network_mode: service:dind`**: runner e dind dividem a mesma pilha de rede. A porta que o job publica (o Postgres de `services:`, um app em `:3000`) responde em `localhost` no runner, como num runner comum. Sem isso, o `localhost` do job é o container do runner e nada responde.
+- **Volume `_work` no mesmo caminho nos dois** (`/home/runner/_work`): quem resolve `-v $GITHUB_WORKSPACE:/src` é o dind, então o caminho tem que existir nele com o mesmo conteúdo. Caminho diferente monta uma pasta vazia, sem erro.
+- **Serviço `prune` diário**: `docker system prune -af --filter until=168h` e `docker volume prune -af` contra o dind. Aqui pode, porque esse Docker só tem coisa da CI; no Docker do host, nunca.
+- **Registro uma vez**: o `entrypoint.sh` registra com `RUNNER_TOKEN` (token de registro da API, vale 1 h) e guarda `.runner`/`.credentials` no volume `runner-state`; nos starts seguintes só copia de volta. Só aceita job depois que o `docker info` do dind responde.
+- **Guarda em todo job com Docker**: primeiro passo `bash scripts/assert-ci-docker.sh`, com `PROD_CONTAINERS` (regex com os nomes da produção) e `COMPOSE_PROJECT_NAME=test-ci-<run_id>` no `env`. Se o job enxergar um container de produção, está no daemon errado (runner registrado no host, `DOCKER_HOST` perdido) e para antes de criar ou remover qualquer coisa. No fim, `if: always()`, `bash scripts/ci-docker-cleanup.sh` apaga só `test-ci-*`.
+
+```bash
+cd infra/ci-runner
+RUNNER_TOKEN=$(gh api -X POST repos/<owner>/<repo>/actions/runners/registration-token -q .token) \
+  docker compose up -d --build
+docker compose logs -f runner     # "Listening for Jobs"
+```
+
+Runner macOS (build de app desktop, assinatura): LaunchAgent do usuário, não serviço de sistema; receita na skill `electron-desktop-release`.
 
 ## Isolar jobs simultâneos
 
@@ -64,6 +84,6 @@ O cache do Actions sobe e baixa pela internet da máquina: GBs por run a ~1 MB/s
 
 - **Falha em ~3 s sem log** (`log not found`) em todos os jobs: cobrança do Actions (pagamento recusado ou limite de gasto). Mesmo self-hosted depende da conta em dia. `gh run view <id>` (sem `--log-failed`) mostra a anotação. Nada a corrigir no código.
 - **PR sem nenhum check**: conflito com a `main`. `gh pr view <n> --json mergeable` dá `CONFLICTING`. Mergeie a `main` na branch.
-- **Publicação no npm por trusted publishing (OIDC)** só funciona em runner hospedado pelo GitHub (`ubuntu-latest`); esse job fica fora do self-hosted.
+- **Publicação no npm por trusted publishing (OIDC)** só funciona em runner hospedado pelo GitHub (`ubuntu-latest`); só esse job fica fora do self-hosted, e os testes e o `npm pack` continuam aqui (`npm-publish.md`).
 - **Runner sem a ferramenta X** (`psql`, `jq` de versão nova, `gh`): não instale no host sem a pessoa pedir; use a ferramenta do projeto ou um container.
 - **Restart do Docker** (para aplicar `default-address-pools`) derruba todos os containers da máquina sem `live-restore` e corta o build em curso. Faça sem CI nem deploy rodando.

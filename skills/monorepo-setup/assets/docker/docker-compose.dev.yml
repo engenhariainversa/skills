@@ -26,7 +26,9 @@ services:
       context: .
       dockerfile: Dockerfile.dev
     # Em dev as migrations rodam no boot (conveniência); em produção são um passo do deploy.
-    command: sh -c "pnpm --filter @repo/database build && pnpm --filter @repo/database db:migrate:deploy && pnpm --filter @repo/database db:seed && pnpm --filter backend dev"
+    # install → build dos packages → generate → migrate → seed → dev. Um comando depois do
+    # serviço substitui só o último passo: `... run --rm backend pnpm --filter backend test`.
+    entrypoint: ["sh", "/app/docker/dev-entrypoint.sh"]
     ports:
       - "4050:4050"
     environment:

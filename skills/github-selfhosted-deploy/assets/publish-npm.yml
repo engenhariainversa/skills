@@ -1,0 +1,104 @@
+name: Publish <pacote>
+
+# Publica <escopo>/<pacote> no npm quando a versão do package.json ainda não está lá.
+# Trusted publishing (OIDC): nenhum token do npm em lugar nenhum. O npm confia neste arquivo
+# PELO NOME (publish-<pacote>.yml): renomear quebra a publicação.
+on:
+  push:
+    branches: [main]
+    paths:
+      - packages/<pacote>/**
+  workflow_dispatch:
+
+concurrency:
+  group: publish-<pacote>
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  # Testa e empacota no runner próprio; o tarball segue como artifact.
+  check:
+    runs-on: [self-hosted, <app>-ci]
+    timeout-minutes: 15
+    outputs:
+      publish: ${{ steps.version.outputs.publish }}
+      tarball: ${{ steps.pack.outputs.tarball }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      # E404 do `npm view` = versão nova; qualquer outra falha para o job.
+      - name: Versão já está no npm?
+        id: version
+        working-directory: packages/<pacote>
+        shell: bash
+        run: |
+          name=$(node -p "require('./package.json').name")
+          version=$(node -p "require('./package.json').version")
+          if out=$(npm view "$name@$version" version 2>&1); then
+            if [ -n "$out" ]; then
+              echo "$name@$version já está no npm, nada a publicar."
+              echo "publish=false" >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
+          elif ! echo "$out" | grep -q E404; then
+            echo "$out"
+            exit 1
+          fi
+          echo "publish=true" >> "$GITHUB_OUTPUT"
+
+      - name: Instalar
+        if: steps.version.outputs.publish == 'true'
+        run: pnpm install --frozen-lockfile
+
+      - name: Typecheck, testes, build e tarball
+        if: steps.version.outputs.publish == 'true'
+        run: |
+          pnpm --filter <escopo>/<pacote> typecheck
+          pnpm --filter <escopo>/<pacote> test
+          pnpm --filter <escopo>/<pacote> build
+          pnpm --filter <escopo>/<pacote> pack:check
+
+      - name: Empacotar
+        id: pack
+        if: steps.version.outputs.publish == 'true'
+        working-directory: packages/<pacote>
+        shell: bash
+        run: |
+          rm -rf ../../.publish && mkdir ../../.publish
+          tarball=$(npm pack --pack-destination ../../.publish --json | node -e "process.stdout.write(JSON.parse(require('fs').readFileSync(0, 'utf8'))[0].filename)")
+          echo "tarball=$tarball" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/upload-artifact@v4
+        if: steps.version.outputs.publish == 'true'
+        with:
+          name: npm-tarball
+          path: .publish/${{ steps.pack.outputs.tarball }}
+          retention-days: 7
+          if-no-files-found: error
+
+  # Trusted publishing só aceita runner hospedado pelo GitHub: só este job sai do runner próprio.
+  publish:
+    needs: check
+    if: needs.check.outputs.publish == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      # Trusted publishing exige npm >= 11.5.1.
+      - run: npm install -g npm@latest && npm --version
+      - uses: actions/download-artifact@v4
+        with:
+          name: npm-tarball
+      # Sem --provenance em repo privado: o npm recusa com E422.
+      - run: npm publish "./${{ needs.check.outputs.tarball }}" --access public

@@ -20,6 +20,18 @@ Cada uma custou horas num app real. Leia antes de investigar um erro "impossíve
 **Causa:** compara com o patch **mais recente** publicado para o SDK, consultado na hora.
 **Correção:** passo manual antes do build de release; `expo install --fix` em PR próprio.
 
+## Testes de tela falham só na sua máquina com `reading 'userAgent'`
+
+**Sintoma:** `TypeError: Cannot read properties of undefined (reading 'userAgent')` nos testes `ui` (jest-expo), local; na CI passam.
+**Causa:** o Apollo Client 4 lê `navigator.userAgent`, que no Node 20 sob jest-expo não existe; a CI roda Node 22.
+**Correção:** Node fixado no repo e igual na CI e local: `.nvmrc` com `22` na raiz, `"engines": { "node": ">=22" }` no `package.json` da raiz e `node-version-file: .nvmrc` no `setup-node`. Teste que só falha numa máquina: compare `node -v` antes de depurar.
+
+## `expo lint` suja o lockfile
+
+**Sintoma:** depois de um `pnpm --filter mobile lint`, o `pnpm-lock.yaml` e o `package.json` do app aparecem alterados com ESLint e `eslint-config-expo`, numa tarefa que não mexia em dependência.
+**Causa:** sem config versionada, o `expo lint` faz o bootstrap sozinho: instala os pacotes e cria a config, sem perguntar. `pnpm remove` depois não devolve o lockfile ao estado anterior.
+**Correção:** `eslint.config.js` versionado no app (já no template) e `eslint` + `eslint-config-expo` declarados em `devDependencies` via `expo install` (versões do SDK), num commit próprio. Se o bootstrap já rodou: `git checkout -- pnpm-lock.yaml apps/mobile/package.json` e apague a config gerada.
+
 ## Fabric: `addViewAt … already has a parent` (Android)
 
 **Sintoma:** crash no Android (nova arquitetura) ao trocar de grupo de rotas ou montar uma tela.

@@ -1,0 +1,55 @@
+# Runner de CI isolado da produção: Docker próprio (dind), com teto de CPU/RAM.
+# Vai para infra/ci-runner/ no repo. Primeiro start: RUNNER_TOKEN=<token> docker compose up -d --build
+# (token de registro, vale 1 h; depois as credenciais ficam no volume runner-state).
+name: <app>-ci
+
+services:
+  # Docker só da CI: storage, redes e portas próprios. Os jobs não enxergam o Docker nem os
+  # containers da produção, e as portas que publicam (5432, 3000) ficam aqui dentro.
+  dind:
+    image: docker:dind # fixe a versão (e o digest)
+    privileged: true
+    restart: unless-stopped
+    environment:
+      DOCKER_TLS_CERTDIR: ""
+    # O _work do runner (uid 1001) existe no MESMO caminho aqui: os jobs montam pastas do
+    # workspace em containers (docker run -v $GITHUB_WORKSPACE:...), e quem resolve o caminho é o dind.
+    entrypoint: ["sh", "-c", "mkdir -p /home/runner/_work && chown 1001:1001 /home/runner/_work && exec dockerd-entrypoint.sh dockerd --host=unix:///var/run/docker.sock --host=tcp://127.0.0.1:2375"]
+    volumes:
+      - dind-data:/var/lib/docker
+      - runner-work:/home/runner/_work
+    cpus: 4
+    mem_limit: 8g
+
+  runner:
+    build: .
+    restart: unless-stopped
+    depends_on: [dind]
+    # Mesma rede do dind: o Postgres de `services:` (e tudo que os jobs publicam) responde em localhost.
+    network_mode: service:dind
+    environment:
+      DOCKER_HOST: tcp://127.0.0.1:2375
+      RUNNER_REPO: <owner>/<repo>
+      RUNNER_NAME: <maquina>-<app>-ci
+      RUNNER_LABELS: <app>-ci
+      RUNNER_TOKEN: ${RUNNER_TOKEN:-}
+    volumes:
+      - runner-work:/home/runner/_work
+      - runner-state:/runner-state
+    cpus: 4
+    mem_limit: 8g
+
+  # Uma vez por dia: imagens, containers e volumes com mais de 7 dias, só no Docker da CI.
+  prune:
+    image: docker:dind
+    restart: unless-stopped
+    depends_on: [dind]
+    network_mode: service:dind
+    environment:
+      DOCKER_HOST: tcp://127.0.0.1:2375
+    entrypoint: ["sh", "-c", "while true; do sleep 86400; docker system prune -af --filter until=168h; docker volume prune -af; done"]
+
+volumes:
+  dind-data:
+  runner-work:
+  runner-state:

@@ -1,6 +1,6 @@
 ---
 name: react-native-mobile-app
-description: Cria um app mobile React Native com Expo (SDK 57, React Native 0.86, React 19.2) e expo-router, em TypeScript, dentro de um monorepo pnpm/Turborepo como apps/mobile - development build local (expo run, sem Expo Go e sem EAS), NativeWind v4 com tema claro/escuro por variáveis CSS, arquitetura MVVM por feature com zustand, MMKV para estado persistido e SecureStore para tokens, client de API com transporte trocável (http real ou mock em memória), contrato zod compartilhado com o backend, login com refresh token e renovação single-flight, Jest em dois projetos (lógica em Node puro + telas com jest-expo), o mesmo app na web (react-native-web) e as armadilhas conhecidas (cache do Metro com EXPO_PUBLIC_*, pnpm estrito, Fabric addViewAt, canal de push Android, RNTL, zustand). Build de release, OTA e lojas ficam na skill mobile-release; ícones e capturas na store-assets. Use sempre que o usuário falar em "app mobile", "app React Native", "Expo", "app iOS/Android", "development build", "expo-router", "adicionar apps/mobile ao monorepo", "jogo mobile", "estilizar/criar tela no app", "tema claro/escuro no app", "persistir preferência no app", "push no app", "app na web/m.", ou quiser um app nativo consumindo a API (REST ou GraphQL) do backend NestJS.
+description: Cria um app React Native com Expo (SDK 57, RN 0.86) e expo-router, em TypeScript, num monorepo pnpm/Turborepo como apps/mobile - development build local (sem Expo Go nem EAS), NativeWind com os tokens da marca, MVVM por feature com zustand, MMKV para estado e SecureStore para tokens, client de API com transporte real ou mock, contrato zod compartilhado, refresh token single-flight, fila offline, Jest em dois projetos, o mesmo app na web e as armadilhas conhecidas. Release, OTA e lojas ficam na mobile-release; ícones e capturas na store-assets. Use sempre que o usuário falar em "app mobile", "React Native", "Expo", "app iOS/Android", "development build", "expo-router", "adicionar apps/mobile ao monorepo", "criar tela no app", "tema claro/escuro no app", "persistir no app", "push no app", "offline", "app na web/m.", ou quiser um app nativo consumindo a API do backend.
 ---
 
 # App React Native (Expo) no monorepo
@@ -104,6 +104,8 @@ O mesmo app roda no navegador (react-native-web, `expo export -p web`) e pode se
 ### 7. Testes
 
 `jest.config.js` tem dois projetos: `logic` (`*.test.ts`, Node puro, `react-native`/`expo-router` mockados para **lançar erro**) e `ui` (`*.test.tsx`, jest-expo + Testing Library). Fakes de MMKV e SecureStore em `test/fakes/`. Na RNTL 14, `render`, `fireEvent` e `unmount` são assíncronos: `await` em todos. Selector do zustand que devolve objeto/array novo trava a tela (`Maximum update depth`): derive com `useMemo` ou use `useShallow`. Veja os dois testes da feature `session` como modelo.
+
+Node fixado em `.nvmrc`/`engines` igual ao da CI (o Apollo 4 quebra os testes de tela no Node 20). Lint com o `eslint.config.js` do template e `eslint`/`eslint-config-expo` declarados: sem config, `expo lint` instala tudo sozinho e suja o lockfile (`references/pitfalls.md`).
 
 ### 8. Build, release e lojas
 

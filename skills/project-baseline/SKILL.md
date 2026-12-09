@@ -1,6 +1,6 @@
 ---
 name: project-baseline
-description: Confere um projeto (novo ou existente) contra o padrão das outras skills deste kit - shell das SPAs com sidebar recolhível e conteúdo 100%, subdomínio m. com redirecionamento por dispositivo, design system com tokens, monorepo e Docker, deploy com rollback, CI em runner self-hosted, app mobile com build local e OTA, publicação nas lojas, página de assets e processo do agente - e entrega um relatório do que falta, com prioridade e a skill que resolve cada item. Use sempre que o usuário pedir "audita o projeto", "o que falta nesse projeto", "confere com o padrão", "checklist de pré-requisitos", "projeto novo: o que preciso ter", "esse repo segue nossas skills?", ou antes de começar um projeto novo para saber o que montar primeiro.
+description: Confere um projeto (novo ou existente) contra o padrão das outras skills deste kit - shell das SPAs com sidebar recolhível e conteúdo 100%, subdomínio m. com redirecionamento por dispositivo, design system com tokens, monorepo e Docker, deploy com rollback, CI em runner self-hosted, app mobile com build local e OTA, publicação nas lojas, página de assets, segurança do backend, filas e webhooks, SEO e i18n, IA e MCP, app desktop e processo do agente - e entrega um relatório do que falta, com prioridade e a skill que resolve cada item. Use sempre que o usuário pedir "audita o projeto", "o que falta nesse projeto", "confere com o padrão", "checklist de pré-requisitos", "projeto novo, o que preciso ter", "esse repo segue nossas skills?", ou antes de começar um projeto novo para saber o que montar primeiro.
 ---
 
 # Linha de base de um projeto
@@ -14,7 +14,7 @@ As outras skills deste kit ensinam *como* montar cada peça. Esta confere *se* a
 
 ## Auditoria
 
-1. **Escopo.** Descubra o que o projeto tem: apps web (`apps/*` com `next.config.*`), app mobile (`app.json`/`app.config.*` com `expo`), backend, deploy (`.github/workflows`, `docker-compose*.yml`). Seções que não se aplicam (sem app mobile, por exemplo) saem como **N/A**, não como falta.
+1. **Escopo.** Descubra o que o projeto tem: apps web (`apps/*` com `next.config.*`), app mobile (`app.json`/`app.config.*` com `expo`), backend, deploy (`.github/workflows`, `docker-compose*.yml`). Seções que não se aplicam (sem app mobile, sem site público, sem jobs, sem IA, sem app desktop) saem como **N/A**, não como falta.
 2. **Ref certa.** Audite a branch principal atualizada (`git fetch` e `origin/main`), não o checkout local, que pode estar atrás. Leia com `git show origin/main:<arquivo>` se a árvore de trabalho estiver em outra branch. Só leitura: nada de install, build ou docker do projeto.
 3. **Detecção.** Para cada linha aplicável, rode o "como detectar". É heurística: quando o grep não decide (o arquivo existe mas não dá para saber se cumpre), abra o arquivo e julgue. Registre a evidência (caminho e linha) tanto do que passa quanto do que falta.
 4. **Branches abertas.** Se a peça existe só numa branch não mesclada, marque **parcial** e cite a branch; não conta como pronta.

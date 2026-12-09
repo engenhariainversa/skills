@@ -1,0 +1,57 @@
+{
+  "org": {
+    "description": "[en] Produto faz X para Y, sem Z."
+  },
+  "languages": {
+    "pt-BR": "Português",
+    "en": "English",
+    "es": "Español"
+  },
+  "meta": {
+    "home": {
+      "title": "[en] Produto: X para Y",
+      "description": "[en] Uma frase de 120 a 160 caracteres que responde o que é e para quem, com o termo que a pessoa busca."
+    },
+    "pricing": {
+      "title": "[en] Preços | Produto",
+      "description": "[en] Planos e o que cada um inclui."
+    },
+    "terms": {
+      "title": "[en] Termos de uso | Produto",
+      "description": "[en] As regras de uso do serviço."
+    }
+  },
+  "hero": {
+    "title": "[en] X para Y, sem Z",
+    "lede": "[en] Resumo direto de duas frases que um mecanismo de resposta pode citar."
+  },
+  "faq": {
+    "title": "[en] Perguntas frequentes",
+    "items": {
+      "what": {
+        "q": "[en] O que é?",
+        "a": "[en] Resposta curta e completa."
+      },
+      "price": {
+        "q": "[en] Quanto custa?",
+        "a": "[en] Resposta com o número."
+      },
+      "cancel": {
+        "q": "[en] Posso cancelar?",
+        "a": "[en] Sim, a qualquer momento."
+      }
+    }
+  },
+  "pricing": {
+    "title": "[en] Preços",
+    "lede": "[en] Escolha o plano."
+  },
+  "terms": {
+    "title": "[en] Termos de uso",
+    "lede": "[en] Leia antes de usar."
+  },
+  "blog": {
+    "title": "[en] Blog",
+    "description": "[en] Artigos sobre X."
+  }
+}

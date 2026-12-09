@@ -77,3 +77,26 @@ Cada agente trabalha na própria worktree e precisa do **próprio Postgres, numa
 5. Cada worktree tem o próprio Postgres numa porta própria.
 6. `pr-check.yml` ativo e o job `ci` exigido na proteção da `main` antes de soltar o primeiro agente.
 7. Merge com CI verde, um por vez (automação ou agente autorizado pelo dono); se a automação pausa quando um deploy falha, alguém responsável por retomá-la.
+
+## Armadilhas de git e CI com várias branches
+
+Formato: sintoma → causa → regra.
+
+- **Marcadores `Temporary merge branch 1/2` aninhados no meio do arquivo** → merge criss-cross: duas branches já
+  mesclaram uma à outra, `git merge-base --all` devolve duas bases e a estratégia `ort` mescla uma base virtual →
+  `git merge --abort && git merge -s resolve <branch>`; depois confira `git diff --stat` e rode o typecheck
+  (`-s resolve` não detecta renomeação).
+- **`Broken lockfile` / `no entry for '<pacote>@...'` depois de um merge que não deu conflito** → um peer novo
+  mudou a chave de variante do pacote e o merge textual manteve a antiga → `pnpm install --no-frozen-lockfile`
+  (o `CI=true` liga o frozen por padrão) e commite o lockfile junto com o merge. Nunca edite o lockfile à mão.
+- **PR sem nenhum check (`gh pr view --json statusCheckRollup` devolve `[]`)** → o PR conflita com a `main`; sem
+  merge commit de teste o GitHub não dispara `pull_request` → traga a `main` para a branch, resolva e dê push.
+- **CI falha em ~3 s, sem log nenhum** → billing do GitHub Actions (pagamento pendente ou limite de gasto), não o
+  código → `gh run view <id>` sem `--log-failed` mostra a anotação. Não há o que corrigir no repo; avise o dono.
+- **`cd apps/x && pnpm dev &` e o comando seguinte roda na pasta errada** → o `&` manda a lista inteira para um
+  subshell, e o `cd` morre com ele → caminho absoluto ou `pnpm --filter x dev &`; nunca dependa de `cd` em
+  background.
+- **Worktree com `node_modules` instalado no container quebra no host** (`Cannot find module @rollup/rollup-<os>-<arch>`,
+  `has no exported member`) → binários da plataforma do container e packages `dist/` desatualizados →
+  `CI=true pnpm install --frozen-lockfile`, `pnpm --filter @repo/database db:generate` e build dos packages
+  depois de cada merge (detalhe em `build-and-test.md`).

@@ -1,0 +1,25 @@
+{
+  "$comment": "scripts/bin/manifest.json: builds prontas de terceiros, fixadas por SHA-256 do arquivo e de cada executável. Mudou a versão? Atualize url, sha256, binDir e os hashes, rode o fetch e confira com verify-binaries.mjs --strict.",
+  "win32-x64": {
+    "version": "1.2.3",
+    "archive": {
+      "url": "https://example.com/releases/tool-1.2.3-win64.zip",
+      "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+      "binDir": "tool-1.2.3-win64/bin"
+    },
+    "binaries": {
+      "tool.exe": "0000000000000000000000000000000000000000000000000000000000000000"
+    }
+  },
+  "linux-x64": {
+    "version": "1.2.3",
+    "archive": {
+      "url": "https://example.com/releases/tool-1.2.3-linux64.tar.xz",
+      "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+      "binDir": "tool-1.2.3-linux64/bin"
+    },
+    "binaries": {
+      "tool": "0000000000000000000000000000000000000000000000000000000000000000"
+    }
+  }
+}

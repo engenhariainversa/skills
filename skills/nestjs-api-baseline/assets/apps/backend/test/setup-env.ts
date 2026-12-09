@@ -1,0 +1,16 @@
+// jest `setupFiles` (ou vitest `setupFiles`): roda antes de qualquer import do app. O Prisma e
+// o env.ts leem o ambiente no import, então tudo precisa estar aqui, não num beforeAll.
+import { assertTestDatabaseUrl } from './db-url-guard';
+
+process.env.DATABASE_URL = assertTestDatabaseUrl(process.env.DATABASE_URL_TEST, process.env.DATABASE_URL);
+process.env.NODE_ENV = 'test';
+process.env.JWT_SECRET ??= 'test-secret-not-for-production-00000000';
+process.env.CODE_PEPPER ??= 'test-pepper-not-for-production';
+process.env.SECRETS_ENCRYPTION_KEYS ??= '1=AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=';
+process.env.CORS_ORIGINS ??= 'http://localhost:4051';
+process.env.APP_URL ??= 'http://app.test';
+// Todo cron desligado e nenhum provedor real: os testes nunca saem para a rede.
+for (const key of Object.keys(process.env)) {
+  if (key.endsWith('_CRON_ENABLED')) process.env[key] = 'false';
+}
+delete process.env.SMTP_URL;

@@ -16,6 +16,11 @@ Skills do [Claude Code](https://code.claude.com) que capturam, passo a passo, co
 | [`store-assets`](skills/store-assets/SKILL.md) | Ícones, splash e adaptive gerados do SVG da marca; screenshots e capas por Playwright sobre o app web em modo demo, nos tamanhos oficiais e validados; **página no admin para baixar os assets**; ícones web e OG por `next/og`; logo de e-mail inline. |
 | [`web-design-system`](skills/web-design-system/SKILL.md) | `packages/brand` (tokens semânticos claro/escuro como fonte única → `theme.css` Tailwind v4 + preset NativeWind, contraste AA testado) e `packages/ui` (shadcn/ui tematizado), tema por cookie sem flash, fontes locais, catálogo `/dev/components`, teste que barra cor solta e regras de direção visual. |
 | [`spa-app-shell`](skills/spa-app-shell/SKILL.md) | **Padrão de todo painel web** (app, CMS, admin): sidebar recolhível em ícones, topbar na altura da logo com breadcrumb e ações (`PageBar`), conteúdo 100% de largura, perfil no rodapé. E o **subdomínio m.**: redirecionamento por dispositivo no nginx (celular → m., desktop → versão desktop) com escape hatch, testado com nginx real. |
+| [`nestjs-api-baseline`](skills/nestjs-api-baseline/SKILL.md) | Base de segurança do backend NestJS: login por código de e-mail e **refresh token com rotação e detecção de reuso**, sessão web no Next (single-flight, `safeNext`), chaves de API só com hash, matriz de permissões testada, rate limit em camadas, catálogo de erros (nunca 502/504), segredos cifrados com rotação de chave, env validado no boot, e-mail transacional, upload por magic bytes e testes de DI e schema. |
+| [`postgres-jobs-webhooks`](skills/postgres-jobs-webhooks/SKILL.md) | Fila e jobs **no próprio Postgres, sem Redis** (`SKIP LOCKED`, reclaim, backoff, `drain()` para teste), webhooks de saída (outbox, assinatura HMAC com timestamp, anti-SSRF com IP fixado) e de entrada (evento bruto, estado buscado no provedor, idempotência), `Idempotency-Key` em POST público e SSE de progresso. |
+| [`nextjs-seo-i18n`](skills/nextjs-seo-i18n/SKILL.md) | SEO e GEO no App Router: metadata com hreflang, JSON-LD num `@graph`, sitemap, robots, `llms.txt`, teste do HTML pré-renderizado; i18n com next-intl em catálogos por área e testes de paridade; analytics só com consentimento; landing editável com revalidação e fallback da última resposta boa. |
+| [`llm-providers-mcp`](skills/llm-providers-mcp/SKILL.md) | Provedores de LLM atrás de uma interface (escolha por env, classificador único de erro, fallback, custo por chamada, fake para teste), servidor MCP do app (HTTP sem estado e stdio para a equipe) e Claude Agent SDK com ferramentas in-process. |
+| [`electron-desktop-release`](skills/electron-desktop-release/SKILL.md) | App desktop Electron: IPC validado, sessão no chaveiro do sistema, login pelo navegador com deep link, build Mac/Windows/Linux, assinatura ad-hoc, **release e auto-update servidos pelo próprio servidor** (sem GitHub Releases) e E2E com Playwright. |
 | [`project-baseline`](skills/project-baseline/SKILL.md) | Confere um projeto contra o padrão de todas as skills e entrega o que falta, com prioridade (P0/P1/P2) e a skill que resolve cada item. Também serve de roteiro de pré-requisitos para projeto novo. |
 
 ## Instalar
@@ -53,7 +58,9 @@ Só para um projeto: os mesmos links em `.claude/skills/` dentro do repositório
 5. `github-selfhosted-deploy`: CI e deploy com rollback; a partir daí, push publica.
 6. App nativo: `react-native-mobile-app`, `mobile-release` (OTA configurado antes do 1º build) e `store-assets`.
 
-Opcional: `vector-db-pgvector` quando o backend precisa de similaridade semântica (memória de agente, dedup).
+Backend: `nestjs-api-baseline` desde o primeiro módulo (auth, erros, rate limit, segredos); `postgres-jobs-webhooks` quando houver trabalho em background, webhook ou integração com provedor.
+
+Opcionais: `nextjs-seo-i18n` em landing e site público (e i18n em qualquer painel com mais de um idioma); `llm-providers-mcp` quando o produto usa IA ou expõe ferramentas para agentes; `electron-desktop-release` para app desktop; `vector-db-pgvector` quando o backend precisa de similaridade semântica (memória de agente, dedup).
 
 Antes do primeiro deploy numa máquina, cumpra os pré-requisitos das skills `docker-nginx-cloudflare-proxy` e `github-selfhosted-deploy` (token de deploy da Cloudflare, arquivos de segredos compartilhados, runners, regras de permissão). Com eles, o agente faz o deploy inteiro; sobra para quem opera só o `sudo` do runner, trocar nameservers no registrador, aprovar a remoção de registros DNS legados e as contas das lojas (Apple Developer, Play Console).
 
@@ -64,7 +71,7 @@ Antes do primeiro deploy numa máquina, cumpra os pré-requisitos das skills `do
 skills/<nome>/
   SKILL.md             instruções (frontmatter name + description define quando a skill dispara)
   assets/              templates prontos para copiar (Dockerfile, compose, nginx, workflow, app Expo, shell, tokens)
-  references/          material lido sob demanda (runner, CI, rollback, Let's Encrypt, OTA, lojas, rollout do pgvector)
+  references/          material lido sob demanda (runner, CI, rollback, Let's Encrypt, OTA, lojas, auth, filas, SEO, pitfalls)
 ```
 
 ## Contribuir

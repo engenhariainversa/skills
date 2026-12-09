@@ -121,6 +121,8 @@ docker compose exec nginx nginx -s reload   # após editar qualquer .conf
 
 Se você precisar do modo com certificado próprio (porta 80/443 abertas, Let's Encrypt via certbot), o compose do proxy já traz o serviço `certbot`; o fluxo, e a variante de VPS com `certbot --nginx` (nunca recopiar o vhost depois do certbot, no máximo 5 validações falhas por hora), está em `references/letsencrypt.md`.
 
+Downloads grandes (instaladores, vídeo): um nginx só de arquivos atrás do proxy, com range, `proxy_buffering off` no proxy e `immutable` só em respostas 2xx/3xx. Purge de cache da Cloudflare pelo backend: token só com Zone › Cache Purge, purge por URL exata em lotes de 30 fora do Enterprise. Ambos em `references/large-files-and-cache.md`.
+
 ## Armadilhas
 
 - **502 depois de recriar o container**: `proxy_pass` com host literal. Variável + `resolver`.

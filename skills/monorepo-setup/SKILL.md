@@ -1,6 +1,6 @@
 ---
 name: monorepo-setup
-description: Monta ou estende um monorepo TypeScript com pnpm workspaces + Turborepo no padrão apps/ + packages/ (Next.js para landing e CMS, NestJS GraphQL code-first com Subscriptions via WebSocket para backend, client Apollo compartilhado em @repo/graphql, Prisma em @repo/database, brand/ui/shell, api-contract, tsconfig e eslint compartilhados), com um único Dockerfile multi-target, compose de dev com hot reload, compose de produção com healthcheck em todos os serviços e overlay por ambiente, migrations checadas no CI e convenções para agentes (lições e decisões em arquivos, processo autônomo). Use sempre que o usuário falar em "monorepo", "workspaces", "turborepo", "apps e packages compartilhados", "landing + cms + api no mesmo repo", "adicionar um app/package ao monorepo", "colocar o app mobile/Expo no monorepo (apps/mobile)", "backend GraphQL", "subscription/tempo real/WebSocket no GraphQL", "Dockerfile do monorepo", "migrations do Prisma", "conflito de migration", "vários agentes em paralelo no mesmo repo", "planejar épicos/histórias para agentes", "CI de PR", "CLAUDE.md do projeto", "docs/lessons" ou quando dois ou mais apps precisam dividir tipos, banco ou componentes.
+description: Monta ou estende um monorepo TypeScript com pnpm workspaces + Turborepo (apps/ + packages/) - Next.js para landing e painéis, NestJS GraphQL code-first com Subscriptions, Apollo em @repo/graphql, Prisma em @repo/database, brand/ui/shell, api-contract, configs compartilhadas; um Dockerfile multi-target, compose de dev com hot reload e entrypoint, compose de produção com healthcheck e overlay por ambiente, migrations checadas no CI, testes de backend com banco de teste e convenções para agentes (lições, decisões, trabalho em paralelo). Use sempre que o usuário falar em "monorepo", "workspaces", "turborepo", "landing + cms + api no mesmo repo", "adicionar um app/package", "apps/mobile no monorepo", "backend GraphQL", "subscription/WebSocket", "Dockerfile do monorepo", "migrations do Prisma", "conflito de migration", "testes do backend", "vários agentes em paralelo", "CI de PR", "CLAUDE.md do projeto", "docs/lessons" ou quando dois apps precisam dividir tipos, banco ou componentes.
 ---
 
 # Monorepo pnpm + Turborepo, tudo em Docker
@@ -74,6 +74,8 @@ O backend do template (`assets/backend/`) já sobe com os três tipos de operaç
 
 Uma subscription nova é: publicar no `PUB_SUB` onde o estado muda (service, job, webhook), um método `@Subscription(() => Tipo, { filter })` que devolve `pubSub.asyncIterableIterator('topico')`, e no client `useSubscription`/`client.subscribe` com o documento. Passo a passo, auth, proxy e teste de terminal em `references/graphql-subscriptions.md`.
 
+Armadilhas do Nest que o typecheck não pega (default de parâmetro no construtor, `@Global` em spec de submódulo, `@Args` nullable sem `type`, seed que roda em produção): `references/nest-pitfalls.md`. Vitest com SWC, banco de teste `<db>_test` e dublês: `references/build-and-test.md`.
+
 O template vem sem banco de propósito (o `notify` de exemplo só publica). Com dados de verdade, adicione `@repo/database` ao backend e publique no PubSub logo depois de gravar. O nginx do proxy já repassa `Upgrade`/`Connection` e o Cloudflare Tunnel aceita WebSocket, então `wss://api.<dominio>/graphql` funciona sem rota nem porta extra. O app mobile usa o mesmo `createApolloClient` (skill `react-native-mobile-app` → `references/graphql-client.md`).
 
 ## Docker
@@ -90,11 +92,12 @@ Detalhe e porquês em `references/docker.md`. O essencial:
 
 ### Dev com hot reload
 
-`Dockerfile.dev` é uma imagem só: instala tudo, copia o código e roda `pnpm --filter @repo/database build`. O `docker-compose.dev.yml` sobe `db`, `backend`, `cms`, `landing` a partir dela, cada um com seu `command: pnpm --filter <app> dev`, montando **apenas as pastas de código** como volumes (montar a raiz sobrescreveria `node_modules` e `dist` da imagem). O backend de dev roda `migrate deploy && seed` no boot. Postgres em UTC, na porta `${POSTGRES_DEV_PORT:-5433}`.
+`Dockerfile.dev` é uma imagem só: instala tudo, copia o código e roda `pnpm --filter @repo/database build`. O `docker-compose.dev.yml` sobe `db`, `backend`, `cms`, `landing` a partir dela, cada um com seu `command: pnpm --filter <app> dev`, montando **apenas as pastas de código** como volumes (montar a raiz sobrescreveria `node_modules` e `dist` da imagem). O backend de dev entra por `docker/dev-entrypoint.sh` (`assets/docker/dev-entrypoint.sh`): install → build dos packages → `prisma generate` → `migrate deploy` → seed → dev. Qualquer comando passado ao `run` substitui só o último passo, com o banco já migrado. Postgres em UTC, na porta `${POSTGRES_DEV_PORT:-5433}`.
 
 ```bash
 docker compose -f docker-compose.dev.yml up --build            # tudo
 docker compose -f docker-compose.dev.yml up db backend         # só API
+docker compose -f docker-compose.dev.yml run --rm backend pnpm --filter backend test   # testes no lugar do dev
 docker compose -f docker-compose.dev.yml exec backend pnpm --filter @repo/database db:migrate:dev --name add_x
 ```
 

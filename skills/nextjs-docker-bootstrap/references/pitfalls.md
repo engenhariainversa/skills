@@ -47,6 +47,19 @@ A imagem `node:alpine` não garante `curl`/`wget`. Use o Node:
 `["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/').then(r=>process.exit(r.status<500?0:1)).catch(()=>process.exit(1))"]`.
 `127.0.0.1`, não `localhost` (o server standalone escuta em IPv4 com `HOSTNAME=0.0.0.0`; `localhost` pode virar `::1`). Sem healthcheck, `docker compose up --wait` e o deploy só esperam "running".
 
+**Redirect de route handler manda para `https://0.0.0.0:3000/...`.**
+Causa: atrás do proxy, o server standalone (`HOSTNAME=0.0.0.0`) monta `req.url` com o próprio bind, e
+`new URL('/painel', req.url)` (ou `NextResponse.redirect` com essa URL) vira um `Location` absoluto para o container.
+Correção: `Location` relativo, que o navegador resolve contra a URL pública. O `NextResponse.redirect` exige URL
+absoluta, então use `Response` direto:
+`return new Response(null, { status: 303, headers: { Location: '/painel' } })`. Se precisar de URL absoluta (e-mail,
+OAuth `redirect_uri`), monte com a origem pública da config (`APP_URL`), nunca com `req.url`.
+
+**Lighthouse/buscador diz que falta `<meta name="description">`, e ela está na página.**
+Causa: o Next 15 transmite a metadata (streaming) e só a põe no `<head>` para os bots da lista `htmlLimitedBots`;
+os outros a recebem no `<body>`. Correção: `htmlLimitedBots: /./` no `next.config.ts` de site público (landing,
+blog). Detalhes de SEO: skill `nextjs-seo-i18n`.
+
 **`instrumentation.ts` arrasta código Node para o bundle Edge.**
 Sintoma: build passa com `A Node.js module is loaded ('node:child_process' …) which is not supported in the Edge Runtime`, trace `[Edge Instrumentation]: … → instrumentation.ts`.
 Causa: o Next compila a `instrumentation.ts` também para Edge e só elimina o código depois de `if (process.env.NEXT_RUNTIME !== 'nodejs') return` **na mesma função**. Um `await import(...)` numa função auxiliar chamada pelo `register()` não é eliminado.

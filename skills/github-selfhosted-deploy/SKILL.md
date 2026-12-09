@@ -86,7 +86,9 @@ Se a política da sessão bloquear até o script, entregue os comandos de `refer
 
 ## 4. CI no mesmo servidor
 
-Quando a CI também roda ali (minutos do GitHub acabaram, ou a CI precisa de máquina): `references/ci-selfhosted.md` e `assets/ci.yml`. Em resumo: pool de 2-3 runners de CI com label próprio, todos num systemd slice com teto e os containers dos jobs com `--cgroup-parent`; Postgres em porta aleatória; store do pnpm e cache do turbo no disco, sem cache do Actions; nomes por `run_id`; jobs paralelos com um agregador `ci` (`if: always()`) como único check obrigatório; build só dos afetados; sem filtro `paths`; job `images` que sobe a imagem de produção e testa o nginx.
+Quando a CI também roda ali (minutos do GitHub acabaram, ou a CI precisa de máquina): `references/ci-selfhosted.md` e `assets/ci.yml`. Em resumo: pool de 2-3 runners de CI com label próprio, todos num systemd slice com teto e os containers dos jobs com `--cgroup-parent`; Postgres em porta aleatória; store do pnpm e cache do turbo no disco, sem cache do Actions; nomes por `run_id`; jobs paralelos com um agregador `ci` (`if: always()`) como único check obrigatório; build só dos afetados; sem filtro `paths`; job `images` que sobe a imagem de produção e testa o nginx. Para isolar de vez a CI da produção, a variante com runner em Docker-in-Docker (`assets/ci-runner/`, guarda `assets/scripts/assert-ci-docker.sh`) está na mesma reference.
+
+Publicar um package do monorepo no npm (trusted publishing, sem token: testes e `npm pack` no self-hosted, `npm publish` do tarball testado em `ubuntu-latest`): `references/npm-publish.md`, `assets/publish-npm.yml` e `assets/scripts/check-pack.mjs`.
 
 ## 5. Primeiro deploy e verificação
 

@@ -23,6 +23,11 @@ Keychain do macOS:
 
 Gravar no Keychain sem eco: `security add-generic-password -U -s <slug>-android-keystore -a <slug> -w`.
 
+**Duas contas Expo na mesma máquina.** O `expo`/`eas` guarda a sessão em `~/.expo`, uma por usuário do sistema, e
+usa a que estiver lá: o comando roda logado na conta errada (projeto "não encontrado", ou publicado no lugar errado).
+Confira com `expo whoami` antes de publicar e, para a outra conta, aponte o `HOME`:
+`HOME=<home da outra conta> pnpm exec expo whoami` (e o mesmo prefixo em todo comando da release).
+
 ## .gitignore do app
 
 ```gitignore

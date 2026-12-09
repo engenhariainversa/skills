@@ -1,6 +1,6 @@
 {
   "name": "deploy-kit",
-  "description": "Next.js só com Docker, monorepo pnpm+Turborepo com NestJS GraphQL + Subscriptions, design system (tokens + shadcn) e shell padrão das SPAs com subdomínio m., proxy nginx + Cloudflare Tunnel, deploy com rollback e CI em runner self-hosted, formulários com Server Action, pgvector, app Expo/React Native com build local, OTA próprio, assets e ficha das lojas, e auditoria de projeto contra o padrão.",
+  "description": "Next.js só com Docker, monorepo pnpm+Turborepo com NestJS GraphQL + Subscriptions, base de segurança do backend (auth, sessões, chaves de API, rate limit, erros, segredos), filas e webhooks no Postgres, design system (tokens + shadcn) e shell padrão das SPAs com subdomínio m., SEO e i18n, LLM e MCP, proxy nginx + Cloudflare Tunnel, deploy com rollback e CI em runner self-hosted, formulários com Server Action, pgvector, app Expo/React Native com build local, OTA próprio, assets e ficha das lojas, app desktop Electron com auto-update próprio, e auditoria de projeto contra o padrão.",
   "version": "1.7.0",
   "author": {
     "name": "Engenharia Inversa",
@@ -25,6 +25,15 @@
     "ota",
     "app-store",
     "play-store",
-    "audit"
+    "audit",
+    "nestjs",
+    "auth",
+    "webhooks",
+    "job-queue",
+    "seo",
+    "i18n",
+    "llm",
+    "mcp",
+    "electron"
   ]
 }

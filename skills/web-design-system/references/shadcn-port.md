@@ -9,6 +9,11 @@ pnpm dlx shadcn@latest add <nome>        # usa o components.json do pacote: cai 
 
 O `components.json` aponta os aliases para `@repo/ui/...` e o CSS para `src/styles.css`: o CLI escreve no lugar certo e os imports internos (`@repo/ui/lib/utils`) resolvem tanto no pacote quanto nos apps. Rodar o CLI dentro de um app criaria uma segunda cópia do componente lá.
 
+**Pitfall: `import { cn } from "cn"`.** Num pacote do monorepo sem `src/lib/utils.ts`, o CLI não acha o alias `utils`
+e escreve um import que não resolve (`import { cn } from "cn"`, ou para um caminho inexistente). Crie
+`src/lib/utils.ts` (o `assets/packages/ui/src/lib/utils.ts` desta skill) e o `components.json` **antes** do primeiro
+`add`. Componente que já veio assim: corrija o import para `@repo/ui/lib/utils`.
+
 ## Checklist do porte
 
 1. **Nada de cor solta.** O teste `no-loose-colors` aponta. Trocas comuns no código do shadcn:

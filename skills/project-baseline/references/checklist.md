@@ -140,3 +140,65 @@ Prioridade: **P0** quebra produção, perde dado ou é recusado na loja · **P1*
 | Página no admin (só papel admin) para baixar os assets: prévia, arquivo a arquivo e zip | rota de assets com checagem de papel | P1 | store-assets |
 | Web: `icon.svg`, `apple-icon` e `opengraph-image` gerados do SVG | `ls apps/*/app/{icon.svg,apple-icon.tsx,opengraph-image.tsx}` | P2 | store-assets |
 | Logo em e-mail como PNG inline (`cid:`), nunca SVG ou data URI | `grep -rn "cid:\|data:image/svg" apps/*/src/**/mail*` | P2 | store-assets |
+
+## 12. Backend: segurança e base (quando há API)
+
+| Premissa | Detectar | P | Skill |
+|---|---|---|---|
+| Refresh token opaco, só hash no banco, rotação atômica e reuso revoga a família | `grep -rn "revokedAt\|familyId" apps/*/src/auth` | P0 | nestjs-api-baseline |
+| Códigos e tokens de uso único (login, verificação, reset) com hash, TTL e consumo atômico (`updateMany` condicional); reset não revela se o e-mail existe | `grep -rn "usedAt\|consumedAt" apps/*/src` | P0 | nestjs-api-baseline |
+| Redirect pós-login sanitizado (`safeNext`) e `Location` relativo em route handler | `grep -rn "safeNext\|next=" apps/*/` | P0 | nestjs-api-baseline |
+| Chaves de API e tokens de integração guardados só como hash, exibidos uma vez | `grep -rn "sha256" apps/*/src/*key*` | P0 | nestjs-api-baseline |
+| Segredos de terceiros cifrados em repouso (AES-256-GCM) com versão de chave e rotação | `grep -rn "aes-256-gcm" apps/*/src` | P0 | nestjs-api-baseline |
+| Rate limit na aplicação além do nginx, com IP real só de header confiável | `@nestjs/throttler` ou limiter próprio; `grep -rn "x-forwarded-for" apps/*/src` | P1 | nestjs-api-baseline |
+| Permissões numa matriz única, com teste que exige guard em toda mutation; outro tenant recebe NOT_FOUND | `grep -rn "PERMISSIONS\|@Can(" apps/*/src` | P1 | nestjs-api-baseline |
+| Catálogo de códigos de erro estáveis (nunca frase), GraphQL mascarando o inesperado, `X-Request-Id` validado | `grep -rn "ERROR_CODES\|formatError" apps/*/src` | P1 | nestjs-api-baseline |
+| Env validado no boot (zod) | `grep -rn "z.object" apps/*/src/config` | P1 | nestjs-api-baseline |
+| E-mail atrás de uma porta, SMTP opcional (sem SMTP só loga), Mailpit no dev | `grep -rn "nodemailer\|mailpit" apps/*/src docker-compose*.yml` | P1 | nestjs-api-baseline |
+| Upload valida o tipo pelos bytes, limite igual ao do nginx, sem path traversal | `grep -rn "magic\|sniff" apps/*/src` | P1 | nestjs-api-baseline |
+| Smoke do DI (AppModule compila) e do schema GraphQL sem banco; e2e recusa banco que não termina em `_test` | `ls apps/*/src/app.module.spec.ts`; `grep -rn "_test" apps/*/test` | P1 | nestjs-api-baseline |
+| Auditoria de ações sensíveis com metadata sanitizada | `grep -rn "audit" apps/*/src` | P2 | nestjs-api-baseline |
+
+## 13. Jobs e integrações (quando há trabalho em background, webhook ou provedor externo)
+
+| Premissa | Detectar | P | Skill |
+|---|---|---|---|
+| Fila com claim seguro entre workers (`SKIP LOCKED` ou UPDATE condicional), backoff e limite de tentativas | `grep -rn "SKIP LOCKED\|claimedAt" apps/*/src` | P0 | postgres-jobs-webhooks |
+| Job com efeito externo não repete depois de travar (vira `failed`, não volta à fila) | leitura do worker | P0 | postgres-jobs-webhooks |
+| Webhook recebido: assinatura sobre o corpo cru, evento persistido, estado buscado no provedor, idempotente por unique | `rawBody`; `@@unique` com o id do provedor | P0 | postgres-jobs-webhooks |
+| Fetch de URL do usuário com anti-SSRF (IP fixado após a checagem, sem redirect, timeout total) | `grep -rn "BlockList\|lookup" apps/*/src` | P0 | postgres-jobs-webhooks |
+| Webhook enviado: outbox na transação, assinatura com timestamp, retentativa por classe de erro | `grep -rn "outbox\|whsec_\|v1=" apps/*/src` | P1 | postgres-jobs-webhooks |
+| `Idempotency-Key` em POST de API pública | `grep -rni "idempotency-key" apps/*/src` | P1 | postgres-jobs-webhooks |
+| Versão de API externa fixada em toda chamada | header de versão no cliente do provedor | P1 | postgres-jobs-webhooks |
+| Worker desligável por env e `drain()` nos testes | `grep -rn "_DISABLED\|drain(" apps/*/src` | P2 | postgres-jobs-webhooks |
+
+## 14. Site público: SEO, i18n e analytics (landing, blog, site)
+
+| Premissa | Detectar | P | Skill |
+|---|---|---|---|
+| `robots.ts` e sitemap (`sitemap.ts` ou índice em `sitemap.xml/route.ts`) com `lastmod` real | `ls apps/*/app/robots.ts apps/*/app/sitemap.ts apps/*/app/sitemap.xml/route.ts` | P1 | nextjs-seo-i18n |
+| Canonical, hreflang (com `x-default`) e JSON-LD num `@graph` | `grep -rn "alternates\|application/ld+json" apps/*/app` | P1 | nextjs-seo-i18n |
+| Analytics só depois do consentimento; recusar apaga os cookies | `grep -rn "consent" apps/*/` | P0 | nextjs-seo-i18n |
+| Página com dado de API externa não vira 500 quando a API cai (última resposta boa) | leitura do fetch da página | P1 | nextjs-seo-i18n |
+| i18n com teste de paridade de chaves entre idiomas | `grep -rln "next-intl" apps/*/package.json`; teste de catálogo | P1 | nextjs-seo-i18n |
+| Teste do HTML pré-renderizado (texto principal sem JS, um `<h1>`) | config de vitest sobre `.next/server/app` | P2 | nextjs-seo-i18n |
+| `llms.txt` publicado | `ls apps/*/app/llms.txt` | P2 | nextjs-seo-i18n |
+
+## 15. IA e MCP (quando o produto usa LLM ou expõe ferramentas a agentes)
+
+| Premissa | Detectar | P | Skill |
+|---|---|---|---|
+| Provedor atrás de uma interface, escolhido por env, com fake para dev e testes | `grep -rn "LLM_FAKE\|_PROVIDER" apps/*/src packages/*/src` | P1 | llm-providers-mcp |
+| Classificador único de erro do provedor (repetir, pausar, falhar) respeitando `retry-after` | `grep -rn "retry-after" apps/*/src packages/*/src` | P1 | llm-providers-mcp |
+| Custo registrado por chamada | tabela ou log de uso por chamada | P2 | llm-providers-mcp |
+| Servidor MCP com token, rate limit e escopos antes da ferramenta | `grep -rn "McpServer" apps/*/src` | P1 | llm-providers-mcp |
+
+## 16. App desktop (quando há Electron)
+
+| Premissa | Detectar | P | Skill |
+|---|---|---|---|
+| IPC valida payload e remetente; sessão cifrada pelo chaveiro do sistema | `grep -rn "senderFrame\|safeStorage" apps/desktop/src` | P0 | electron-desktop-release |
+| Login pelo navegador com código de uso único e deep link | `setAsDefaultProtocolClient` | P1 | electron-desktop-release |
+| Release versionada com `SHA256SUMS` e troca atômica do `latest` | script de publish | P1 | electron-desktop-release |
+| Auto-update servido pelo próprio servidor | `electron-updater` com provider `generic` | P1 | electron-desktop-release |
+| Mac assinado (ad-hoc no mínimo) e verificado na CI | `codesign --verify` no workflow | P0 | electron-desktop-release |

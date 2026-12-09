@@ -1,6 +1,6 @@
 ---
 name: spa-app-shell
-description: PREMISSA OBRIGATÓRIA de todo painel web (app logado, CMS, admin, back-office) em Next.js - um shell compartilhado em packages/ui sobre o Sidebar do shadcn (collapsible="icon", estado em cookie lido no servidor, Ctrl/Cmd+B, Sheet abaixo de lg), linha da logo com botão de recolher, perfil no rodapé (tema, idioma, sair), topbar sticky h-14 com breadcrumb à esquerda e ações à direita registradas pela página com <PageBar> (último crumb = h1, overflow "⋯"), nav como dados com ativo por prefixo, conteúdo em 100% da largura e um teste estático que reprova página sem PageBar ou com <h1> solto. Cobre também a versão mobile em m.<dominio> com redirect por dispositivo no nginx do proxy (?versao= > cookie > Sec-CH-UA-Mobile > UA), testado com nginx real. Use sempre que o usuário pedir "painel", "dashboard", "admin", "CMS", "área logada", "sidebar/menu lateral", "layout do app", "breadcrumb", "topbar", "menu de perfil", "tela nova no painel", "versão mobile do site", "subdomínio m.", "redirecionar celular", ou ao criar a primeira tela de qualquer app web logado.
+description: PREMISSA OBRIGATÓRIA de todo painel web (app logado, CMS, admin) em Next.js - shell em packages/ui sobre o Sidebar do shadcn (recolhível em ícones, estado em cookie lido no servidor, Ctrl/Cmd+B), perfil no rodapé, topbar com breadcrumb e ações registradas pela página com <PageBar> (último crumb = h1), conteúdo em 100% da largura e teste que reprova página sem PageBar ou com <h1> solto. Cobre também a versão mobile em m.<dominio> com redirect por dispositivo no nginx (?versao= > cookie > Client Hints > UA), testado com nginx real. Use sempre que o usuário pedir "painel", "dashboard", "admin", "CMS", "área logada", "sidebar/menu lateral", "layout do app", "breadcrumb", "topbar", "menu de perfil", "tela nova no painel", "versão mobile do site", "subdomínio m.", "redirecionar celular", ou ao criar a primeira tela de qualquer app web logado.
 ---
 
 # Shell de painel (SPA) + subdomínio m.
@@ -88,6 +88,10 @@ Quando o painel tem versão própria para celular, ela mora em `m.<dominio>` e o
 - O `if` com `return` dentro de `location` é seguro; não ponha `proxy_pass` dentro de `if`.
 - `<app>` nos nomes de variável do nginx: minúsculas e `_`, sem hífen.
 - Topbar com ações demais até no "⋯": a página está fazendo coisa demais; quebre em abas ou subpáginas.
+- Telas do painel (`references/pitfalls.md`): grid sem `grid-cols` com texto `nowrap` alarga a página (teste
+  `scrollWidth <= clientWidth`); `client.clearStore()` e reler depois de trocar a sessão; consulta inicial mesclada
+  com eventos, evento vence; `useNavigate` do React Router 7 fora das deps; `scrollLeft` no `useLayoutEffect`;
+  `blob:` no `img-src` da CSP; CSV para Excel pt-BR.
 
 ## Próximos passos
 

@@ -68,6 +68,149 @@ skills `web-design-system` e `spa-app-shell`.
 - No CI o Postgres de serviço sobe em porta aleatória: skill `github-selfhosted-deploy`.
 - Testes que não precisam de banco não devem carregar o `globalSetup` de banco; deixe-os rodar sem Docker.
 
+## Vitest no backend NestJS
+
+O esbuild do Vitest não emite `emitDecoratorMetadata`; sem ele, o DI do Nest recebe `undefined` em todo
+construtor. Troque o transformador pelo SWC (`unplugin-swc` e `@swc/core` em `devDependencies`). Convenção:
+unitários em `src/**/*.test.ts`, integração com banco em `test/**/*.test.ts`.
+
+```ts
+// apps/backend/vitest.config.ts
+import swc from 'unplugin-swc';
+import { defineConfig } from 'vitest/config';
+import { testDatabaseUrl } from './test/test-db-url';
+
+export default defineConfig({
+  // SWC em vez de esbuild: o Nest precisa de emitDecoratorMetadata.
+  plugins: [swc.vite({ module: { type: 'es6' } })],
+  test: {
+    include: ['src/**/*.test.ts', 'test/**/*.test.ts'],
+    environment: 'node',
+    globalSetup: ['test/global-setup.ts'],
+    fileParallelism: false, // um banco para todos os arquivos: um arquivo por vez
+    testTimeout: 30_000,
+    hookTimeout: 60_000,
+    env: {
+      DATABASE_URL: testDatabaseUrl(),
+      JWT_SECRET: 'test-secret',
+      NODE_ENV: 'test',
+      // Todo worker, cron e dispatcher desligado; o teste chama tick()/drain() quando quer.
+      JOBS_WORKER_DISABLED: '1',
+    },
+  },
+});
+```
+
+**Banco de teste irmão.** Os testes usam `<db>_test` no mesmo Postgres de dev: nunca apagam os dados que você usa
+no navegador e não pedem outro container. O `globalSetup` cria o banco se faltar e aplica as migrations.
+
+```ts
+// apps/backend/test/test-db-url.ts
+function withDatabase(base: string | undefined, name: (current: string) => string): string {
+  if (!base) throw new Error('DATABASE_URL must be set to run the backend tests');
+  const url = new URL(base);
+  url.pathname = `/${name(url.pathname.slice(1))}`;
+  return url.toString();
+}
+// Idempotente: chamado de novo sobre a URL de teste, não vira `<db>_test_test`.
+export const testDatabaseUrl = (base = process.env.DATABASE_URL) =>
+  withDatabase(base, (db) => (db.endsWith('_test') ? db : `${db}_test`));
+export const adminDatabaseUrl = (base = process.env.DATABASE_URL) => withDatabase(base, () => 'postgres');
+```
+
+```ts
+// apps/backend/test/global-setup.ts
+import { execSync } from 'child_process';
+import { PrismaClient } from '@repo/database';
+import { adminDatabaseUrl, testDatabaseUrl } from './test-db-url';
+
+export default async function setup() {
+  const testUrl = testDatabaseUrl();
+  const name = new URL(testUrl).pathname.slice(1);
+  const admin = new PrismaClient({ datasources: { db: { url: adminDatabaseUrl() } } });
+  try {
+    const rows = await admin.$queryRaw<{ exists: boolean }[]>`
+      SELECT EXISTS (SELECT 1 FROM pg_database WHERE datname = ${name}) AS "exists"`;
+    if (!rows[0]?.exists) await admin.$executeRawUnsafe(`CREATE DATABASE "${name}"`);
+  } finally {
+    await admin.$disconnect();
+  }
+  execSync('pnpm --filter @repo/database db:migrate:deploy', {
+    stdio: 'inherit',
+    env: { ...process.env, DATABASE_URL: testUrl },
+  });
+}
+```
+
+**Só unitários, sem Postgres.** Um segundo config, sem `globalSetup` e com URL fictícia (o Prisma só conecta na
+primeira query, então importar o client não falha):
+
+```ts
+// apps/backend/vitest.unit.config.ts
+import swc from 'unplugin-swc';
+import { defineConfig } from 'vitest/config';
+
+export default defineConfig({
+  plugins: [swc.vite({ module: { type: 'es6' } })],
+  test: {
+    include: ['src/**/*.test.ts'],
+    environment: 'node',
+    env: { DATABASE_URL: 'postgresql://x:x@localhost:5432/x', JWT_SECRET: 'test-secret', NODE_ENV: 'test', JOBS_WORKER_DISABLED: '1' },
+  },
+});
+```
+
+Script `"test:unit": "vitest run -c vitest.unit.config.ts"`; rode com `pnpm --filter backend test:unit`. Não herde
+do config principal com `mergeConfig`: ele concatena arrays e o `globalSetup` de banco continua lá.
+
+**Gerar artefatos sem Postgres:**
+
+- `schema.gql` (code-first) só é escrito no boot do Nest. Suba com URL fictícia e pare depois que o arquivo
+  aparecer: `DATABASE_URL=postgresql://x:x@localhost:5432/x pnpm --filter backend start`. Funciona enquanto nenhum
+  provider fizer query no `onModuleInit`.
+- SQL de migration sem banco: `db:migrate:new` (`migrations.md`), que roda `prisma migrate diff` entre o schema do
+  `HEAD` e o atual. A CLI do Prisma exige `DATABASE_URL` mesmo sem tocar no banco: passe a fictícia.
+
+**Alternativa sem Docker: PGlite.** Postgres em WASM (`@electric-sql/pglite`), em memória, roda as migrations
+reais e deixa a suíte rodar numa máquina sem Docker. Use como fallback: com `DATABASE_URL_TEST` definida, Postgres
+de verdade; sem ela, PGlite.
+
+- Reset entre testes com `DELETE FROM <tabela raiz>` (as FKs com `ON DELETE CASCADE` levam o resto), não com
+  `TRUNCATE`: no PGlite o `TRUNCATE ... CASCADE` recria os arquivos das tabelas e custa segundos por teste.
+- Com Drizzle há driver pronto (`drizzle-orm/pglite`). **Com Prisma exige driver adapter** para PGlite: valide na
+  versão do Prisma do repo antes de adotar; se não fechar, fique no Postgres por worktree.
+
+**Dublês que valem para qualquer teste de backend:**
+
+- **`server-only`** lança fora do bundle de servidor do Next. Em código compartilhado testado no Vitest, troque por
+  um stub vazio via alias: `resolve: { alias: { 'server-only': path.join(__dirname, 'test/server-only.ts') } }`,
+  com `export {};` no arquivo.
+- **`fetch` fake que lança para URL não mapeada.** Rotas por regex; o que não bate falha alto, em vez de sair para a
+  rede ou devolver uma resposta genérica que esconde a chamada errada:
+
+  ```ts
+  import { vi } from 'vitest';
+
+  type Route = [RegExp, (url: string, init?: RequestInit) => Response | Promise<Response>];
+
+  export function stubFetch(routes: Route[]) {
+    const fn = vi.fn(async (input: string | URL | Request, init?: RequestInit) => {
+      const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
+      const hit = routes.find(([re]) => re.test(url));
+      if (!hit) throw new Error(`fetch inesperado nos testes: ${url}`);
+      return hit[1](url, init);
+    });
+    vi.stubGlobal('fetch', fn);
+    return fn;
+  }
+  ```
+
+  Para `fetch` injetado num provider, a mesma ideia como fila: cada chamada consome a próxima resposta e grava o
+  pedido; fila vazia lança.
+- **Teste que dispara job espera o estado terminal.** Job, fila ou SSE que o teste iniciou e não esperou continua
+  rodando no teste seguinte, depois de o `beforeEach` zerar os fakes, e quebra um teste que não tem nada com isso.
+  Espere o job chegar a `done`/`failed` (ou chame `drain()`) antes de sair.
+
 ## Testes intermitentes
 
 - `findBy*` (ou `waitFor`) depois de qualquer ação assíncrona; `getBy*` só para o que já está na tela.

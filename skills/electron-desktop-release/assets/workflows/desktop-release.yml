@@ -1,0 +1,159 @@
+name: Desktop release
+
+# Tag desktop-vX.Y.Z → instaladores em runners próprios, sem minutos pagos nem GitHub Releases:
+#   macOS arm64 (dmg + zip) no runner <app>-mac; Windows x64 (NSIS) e Linux x64 (deb + AppImage)
+#   no runner de CI Linux (electron-builder com wine num container).
+# O job publish grava tudo na pasta servida e troca a latest só quando as três plataformas
+# ficaram prontas. workflow_dispatch: só gera os artefatos, sem publicar.
+on:
+  push:
+    tags: ["desktop-v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: desktop-release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  mac:
+    name: build (macOS)
+    runs-on: [self-hosted, macOS, ARM64, <app>-mac]
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      # Binários nativos do Mac (se houver): build local em cache pelo hash dos scripts
+      # - uses: actions/cache@v4
+      #   with: { path: apps/desktop/resources/bin/darwin-arm64, key: "bin-darwin-arm64-${{ hashFiles('scripts/bin/**') }}" }
+      - run: pnpm install --frozen-lockfile
+      - name: Versão do app pela tag
+        if: startsWith(github.ref, 'refs/tags/desktop-v')
+        run: bash scripts/desktop/set-version.sh "${GITHUB_REF_NAME#desktop-v}"
+      # Sem secret, o electron-builder.config.cjs não assina e o afterPack assina ad-hoc. O
+      # chaveiro do Mac do runner pode ter certificados: sem MAC_CSC_LINK, a descoberta
+      # automática fica desligada para não assinar com o que estiver lá.
+      - name: Avisar se vai sem assinatura
+        env:
+          MAC_CERT: ${{ secrets.MAC_CSC_LINK }}
+        run: |
+          if [ -z "$MAC_CERT" ]; then
+            echo "::warning::Sem Developer ID (MAC_CSC_LINK): o app do macOS sai com assinatura ad-hoc, sem notarização, e o auto-update do macOS não funciona."
+            echo "CSC_IDENTITY_AUTO_DISCOVERY=false" >> "$GITHUB_ENV"
+          fi
+      - name: Instaladores
+        run: pnpm --filter desktop build && pnpm --filter desktop exec electron-builder --config electron-builder.config.cjs --mac --publish never
+        env:
+          CSC_LINK: ${{ secrets.MAC_CSC_LINK }}
+          CSC_KEY_PASSWORD: ${{ secrets.MAC_CSC_KEY_PASSWORD }}
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_APP_SPECIFIC_PASSWORD: ${{ secrets.APPLE_APP_SPECIFIC_PASSWORD }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+      - name: Conferir os nomes dos arquivos
+        run: bash scripts/desktop/publish.sh --check mac "$(node -p 'require("./apps/desktop/package.json").version')" apps/desktop/dist
+      - name: Conferir a assinatura do app
+        run: bash scripts/desktop/verify-mac-signature.sh apps/desktop/dist
+      # Retenção de 1 dia: o artefato só leva os arquivos até o job publish
+      - uses: actions/upload-artifact@v4
+        with:
+          name: desktop-darwin-arm64
+          if-no-files-found: error
+          retention-days: 1
+          path: |
+            apps/desktop/dist/*.dmg
+            apps/desktop/dist/*.zip
+            apps/desktop/dist/*.blockmap
+            apps/desktop/dist/latest*.yml
+
+  win-linux:
+    name: build (Windows e Linux)
+    runs-on: [self-hosted, <app>-ci]
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      # Fora do checkout, no _work do runner: sobrevivem entre jobs (binários de terceiros e
+      # cache do electron-builder). O contexto runner não existe no env do job; vai por step.
+      - name: Caches do runner
+        run: |
+          echo "APP_VENDOR_CACHE=$RUNNER_WORKSPACE/../_vendor" >> "$GITHUB_ENV"
+          echo "ELECTRON_BUILDER_HOME=$RUNNER_WORKSPACE/../_electron-builder" >> "$GITHUB_ENV"
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      # Binários nativos fixados por SHA-256 (se o app tiver): references/native-binaries.md
+      # - run: bash scripts/bin/fetch.sh win32-x64 && bash scripts/bin/fetch.sh linux-x64
+      - run: pnpm install --frozen-lockfile
+      - name: Versão do app pela tag
+        if: startsWith(github.ref, 'refs/tags/desktop-v')
+        run: bash scripts/desktop/set-version.sh "${GITHUB_REF_NAME#desktop-v}"
+      - name: Avisar se vai sem assinatura
+        env:
+          WIN_CERT: ${{ secrets.WIN_CSC_LINK }}
+        run: |
+          if [ -z "$WIN_CERT" ]; then
+            echo "::warning::Sem certificado do Windows (WIN_CSC_LINK): o instalador sai sem assinatura."
+          fi
+      - run: pnpm --filter desktop build
+      - name: Instaladores
+        run: bash scripts/desktop/package-win-linux.sh
+        env:
+          WIN_CSC_LINK: ${{ secrets.WIN_CSC_LINK }}
+          WIN_CSC_KEY_PASSWORD: ${{ secrets.WIN_CSC_KEY_PASSWORD }}
+      - name: Conferir os nomes dos arquivos
+        run: bash scripts/desktop/publish.sh --check win-linux "$(node -p 'require("./apps/desktop/package.json").version')" apps/desktop/dist
+      - uses: actions/upload-artifact@v4
+        with:
+          name: desktop-win-linux-x64
+          if-no-files-found: error
+          retention-days: 1
+          path: |
+            apps/desktop/dist/*.exe
+            apps/desktop/dist/*.deb
+            apps/desktop/dist/*.AppImage
+            apps/desktop/dist/*.blockmap
+            apps/desktop/dist/latest*.yml
+
+  # Só com a tag e só se as três plataformas saíram. Roda no runner do deploy, o único com
+  # acesso à pasta servida; baixa os artefatos com o token do próprio workflow.
+  publish:
+    if: startsWith(github.ref, 'refs/tags/desktop-v')
+    needs: [mac, win-linux]
+    runs-on: [self-hosted, <app>, deploy]
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      actions: read
+    env:
+      DESKTOP_FILES_HOST_DIR: ${{ vars.DESKTOP_FILES_HOST_DIR }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: scripts/desktop
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: desktop-*
+          merge-multiple: true
+          path: ${{ runner.temp }}/desktop
+      - name: Publicar
+        run: bash scripts/desktop/publish.sh "${GITHUB_REF_NAME#desktop-v}" "$RUNNER_TEMP/desktop"
+      - name: Resumo
+        run: |
+          v="${GITHUB_REF_NAME#desktop-v}"
+          {
+            echo "### Desktop $v publicado"
+            echo "- Página: https://<dominio>/download"
+            echo "- macOS: https://<dominio>/desktop/files/$v/<app>-$v-mac-arm64.dmg"
+            echo "- Windows: https://<dominio>/desktop/files/$v/<app>-$v-win-x64-setup.exe"
+            echo "- Linux: https://<dominio>/desktop/files/$v/<app>-$v-linux-amd64.deb"
+          } >> "$GITHUB_STEP_SUMMARY"
+      - name: Limpar os artefatos baixados
+        if: always()
+        run: rm -rf "$RUNNER_TEMP/desktop"

@@ -85,3 +85,11 @@ git tag -a v1.2.4 -m v1.2.4 origin/main && git push origin v1.2.4
 - Tag publicada não se move nem se apaga para "refazer": crie a próxima.
 - Hotfix sobre uma tag: branch a partir da tag, PR para a `main`, tag nova no commit da `main`.
 - O rollback automático para `:previous` continua valendo dentro do job.
+- **IP de saída no resumo do run**, quando um provedor (gateway de pagamento, API parceira, SMTP) só aceita
+  chamadas de IPs liberados: o deploy mostra o IP público com que o servidor sai, para quem cadastra a allowlist
+  conferir antes de a primeira chamada falhar em produção. Só informa; nunca falha o deploy por isso.
+
+  ```yaml
+      - name: IP de saída
+        run: echo "IP de saída do servidor: $(curl -fsS --max-time 5 https://api.ipify.org || echo desconhecido)" | tee -a "$GITHUB_STEP_SUMMARY"
+  ```

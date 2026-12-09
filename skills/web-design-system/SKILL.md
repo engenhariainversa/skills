@@ -89,6 +89,11 @@ Modelo em `references/brand-guide.md`: conceito, logo, tabela de tokens, regras 
 - Cookie lido no layout deixa a rota dinâmica. Painel logado já é; landing estática usa só "sistema".
 - Mobile lê o preset de `dist/`: `turbo build` do brand antes do Metro (`build.dependsOn: ["^build"]`).
 - Tema que deve seguir a pessoa entre aparelhos: grave também no usuário e reescreva o cookie no login.
+- shadcn CLI num pacote sem `src/lib/utils.ts` gera `import { cn } from "cn"`: crie o `utils.ts` antes do primeiro `add` (`references/shadcn-port.md`).
+
+## Variante sem Tailwind
+
+O padrão é Tailwind. Para app ou site que não quer etapa de build de CSS, a mesma fonte de tokens alimenta CSS puro: classes `<prefixo>-<componente>`, variante e estado em `data-variant`/`data-state`, variáveis do shadcn apontando para os tokens, e tema "sistema" só com `prefers-color-scheme`. Receita em `references/no-tailwind.md`.
 
 ## Próximos passos
 
