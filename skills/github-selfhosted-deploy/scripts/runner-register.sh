@@ -6,14 +6,15 @@
 # Uso: bash runner-register.sh <owner/repo> <label> [deploy-dir]
 #   deploy-dir: pasta de produção do workflow (DEPLOY_DIR). Se não existir e o usuário não puder
 #               criá-la (ex.: /opt/<projeto>), entra no bloco de sudo com o dono certo.
-# Env: RUNNER_DIR (padrão /mnt/hd2tb/github-runner-<repo>, ou ~/actions-runner-<repo>),
+# Env: RUNNER_BASE (pasta onde ficam os runners, padrão $HOME),
+#      RUNNER_DIR (padrão $RUNNER_BASE/actions-runner-<repo>),
 #      RUNNER_VERSION (padrão: a dos runners já instalados, senão a última release).
 set -euo pipefail
 [ $# -ge 2 ] || { echo "uso: $0 <owner/repo> <label> [deploy-dir]" >&2; exit 2; }
 REPO="$1"; LABEL="$2"; DEPLOY_DIR="${3:-}"
 NAME="${REPO#*/}"; ME=$(id -un)
-BASE=/mnt/hd2tb; [ -d "$BASE" ] && [ -w "$BASE" ] || BASE="$HOME"
-RUNNER_DIR="${RUNNER_DIR:-$([ "$BASE" = "$HOME" ] && echo "$HOME/actions-runner-$NAME" || echo "$BASE/github-runner-$NAME")}"
+BASE="${RUNNER_BASE:-$HOME}"
+RUNNER_DIR="${RUNNER_DIR:-$BASE/actions-runner-$NAME}"
 
 # 1. Já existe runner online com o label para este repo?
 gh api "repos/$REPO/actions/runners" --jq '.runners[] | "\(.name)\t\(.status)\t\([.labels[].name]|join(","))"' | tee /dev/stderr \
@@ -25,7 +26,7 @@ groups "$ME" | grep -qw docker || echo "aviso: $ME não está no grupo docker; o
 # 2. Baixar e registrar (sem sudo).
 if [ ! -f "$RUNNER_DIR/.runner" ]; then
   if [ -z "${RUNNER_VERSION:-}" ]; then
-    other=$(ls -d "$BASE"/github-runner-*/ "$HOME"/actions-runner-*/ 2>/dev/null | head -n1 || true)
+    other=$(ls -d "$BASE"/actions-runner-*/ "$BASE"/github-runner-*/ 2>/dev/null | head -n1 || true)
     RUNNER_VERSION=$([ -n "$other" ] && "$other/config.sh" --version 2>/dev/null || true)
     [ -n "$RUNNER_VERSION" ] || RUNNER_VERSION=$(gh api repos/actions/runner/releases/latest --jq '.tag_name | ltrimstr("v")')
   fi
@@ -55,7 +56,7 @@ if sudo -n true 2>/dev/null; then
   for c in "${SUDO[@]}"; do bash -c "$c"; done
 else
   echo
-  echo "Falta só o sudo. Rode num terminal interativo (aba do termhub, SSH), não pelo agente:"
+  echo "Falta só o sudo. Rode num terminal interativo (um terminal seu: local, SSH, tmux), não pelo agente:"
   echo
   printf '  %s\n' "${SUDO[@]}"
   echo

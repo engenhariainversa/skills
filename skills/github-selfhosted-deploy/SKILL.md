@@ -18,17 +18,17 @@ O objetivo é um deploy novo rodar do zero sem a pessoa colar tokens nem rodar c
 - [ ] `gh` autenticado com admin no repo (`gh auth status`) e usuário no grupo `docker` (`groups`).
 - [ ] Se há domínio: os pré-requisitos de Cloudflare da skill `docker-nginx-cloudflare-proxy` (token de deploy em `<proxy>/cloudflare.env`, validado com `scripts/cf-check.sh` de lá).
 - [ ] **Credenciais compartilhadas em arquivos padrão, nunca copiadas de outro projeto** (veja *Segredos compartilhados*). Ler o `.env` de outro repo é bloqueado pelo auto mode (*Credential Exploration*) e espalha segredo; se o arquivo padrão não existe, pare e peça à pessoa para criá-lo.
-- [ ] Um terminal interativo onde a pessoa possa digitar a senha do sudo (aba do termhub, SSH). O agente não tem TTY, e registrar serviço é *Unauthorized Persistence* para o auto mode: não tente contornar com `sudo -S`, `nohup` permanente ou cron.
+- [ ] Um terminal interativo onde a pessoa possa digitar a senha do sudo (um terminal seu: local, SSH, tmux). O agente não tem TTY, e registrar serviço é *Unauthorized Persistence* para o auto mode: não tente contornar com `sudo -S`, `nohup` permanente ou cron.
 - [ ] Opcional: regra de allow para `Bash(bash *github-selfhosted-deploy/scripts/runner-register.sh*)` em `~/.claude/settings.json`; o script só faz o que não precisa de sudo.
 
 ### Segredos compartilhados
 
-Credencial usada por vários projetos da mesma máquina fica num arquivo próprio ao lado do proxy, `chmod 600`, dono o usuário do runner:
+Credencial usada por vários projetos da mesma máquina fica num arquivo próprio ao lado do proxy (`$PROXY_DIR`, padrão `~/proxy`), `chmod 600`, dono o usuário do runner:
 
 | Arquivo | Chaves | Quem usa |
 |---|---|---|
-| `/mnt/hd2tb/proxy/cloudflare.env` | `CF_ACCOUNT_ID`, `CF_API_TOKEN`, `CF_TUNNEL_ID` | scripts `cf-*.sh` |
-| `/mnt/hd2tb/proxy/smtp.env` | `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS`, `SMTP_FROM` | apps que mandam e-mail |
+| `$PROXY_DIR/cloudflare.env` | `CF_ACCOUNT_ID`, `CF_API_TOKEN`, `CF_TUNNEL_ID` | scripts `cf-*.sh` |
+| `$PROXY_DIR/smtp.env` | `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS`, `SMTP_FROM` | apps que mandam e-mail |
 
 O app recebe o SMTP pelo compose, sem o valor passar pelo repo, pelo `.env` do projeto ou pelo agente:
 
@@ -36,18 +36,18 @@ O app recebe o SMTP pelo compose, sem o valor passar pelo repo, pelo `.env` do p
 services:
   app:
     env_file:
-      - path: /mnt/hd2tb/proxy/smtp.env
+      - path: ${PROXY_DIR:-${HOME}/proxy}/smtp.env
         required: false      # dev em outra máquina sobe sem e-mail (Compose 2.24+)
 ```
 
-O app lê `SMTP_*` com esses nomes; se a lib espera outros (`MAIL_HOST`...), faça o mapeamento no código de config do app. Para conferir quais chaves existem sem ver valores: `sed 's/=.*/=…/' /mnt/hd2tb/proxy/smtp.env`.
+O app lê `SMTP_*` com esses nomes; se a lib espera outros (`MAIL_HOST`...), faça o mapeamento no código de config do app. Para conferir quais chaves existem sem ver valores: `sed 's/=.*/=…/' "${PROXY_DIR:-$HOME/proxy}/smtp.env"`.
 
 ## 1. Workflow
 
 Copie `assets/deploy.yml` para `.github/workflows/deploy.yml` e ajuste:
 
-- `DEPLOY_DIR`: pasta do projeto no servidor (ex.: `/mnt/hd2tb/projetos/<app>`). Tem que ser um clone do repo com a `main` checada.
-- `runs-on: [self-hosted, <label>]`: o label que o runner do servidor tem (ex.: `jarvis`). Veja com `gh api repos/<owner>/<repo>/actions/runners --jq '.runners[] | [.name,.status,([.labels[].name]|join(","))]'`.
+- `DEPLOY_DIR`: pasta do projeto no servidor (ex.: `/srv/<app>`). Tem que ser um clone do repo com a `main` checada.
+- `runs-on: [self-hosted, <label>]`: o label que o runner do servidor tem (ex.: `meu-servidor`). Veja com `gh api repos/<owner>/<repo>/actions/runners --jq '.runners[] | [.name,.status,([.labels[].name]|join(","))]'`.
 - `concurrency.group`: mantém um deploy por vez; dois pushes seguidos não disputam o `docker compose`.
 
 O health check usa `docker compose exec app node -e "fetch(...)"` em vez de `curl` no host porque o app não publica portas quando está atrás do proxy.

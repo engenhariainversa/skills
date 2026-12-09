@@ -1,6 +1,6 @@
 # Pré-requisitos de Cloudflare (uma vez por máquina)
 
-Isto é o que a pessoa configura **antes**, para o agente fazer o deploy inteiro sozinho: ingress do túnel, DNS e validação. Nasceu do deploy do IP Transporte (set/2026), em que o token disponível tinha permissão de túnel mas não de DNS, o token com DNS precisou ser colado no chat, o domínio novo ainda tinha registros da GoDaddy e o auto mode do Claude Code bloqueou (com razão) leitura de credenciais de outro projeto e mudança de DNS.
+Isto é o que a pessoa configura **antes**, para o agente fazer o deploy inteiro sozinho: ingress do túnel, DNS e validação. Nasceu de um deploy real em que o token disponível tinha permissão de túnel mas não de DNS, o token com DNS precisou ser colado no chat, o domínio novo ainda tinha registros da GoDaddy e o auto mode do Claude Code bloqueou (com razão) leitura de credenciais de outro projeto e mudança de DNS.
 
 ## Checklist
 
@@ -26,21 +26,21 @@ Painel → *Manage Account* → *Account API Tokens* → *Create Token* → *Cus
 
 - *Account resources*: a conta do túnel. *Zone resources*: todas as zonas da conta (para domínios futuros não exigirem um token novo) ou as zonas específicas.
 - Não precisa de mais nada. Access (allowlist) continua com o token próprio da skill `cloudflare-tunnel-hostnames`; quem quiser um token só pode acrescentar *Account · Access: Apps and Policies · Edit* a este.
-- Um token de túnel sem DNS foi exatamente o que travou o deploy do IPT: o ingress entra, mas o hostname não resolve.
+- Um token de túnel sem DNS foi exatamente o que travou aquele deploy: o ingress entra, mas o hostname não resolve.
 
 ## 2. Arquivo de credenciais
 
-Um único arquivo por máquina, **fora de qualquer repo**, ao lado do compose do proxy:
+Um único arquivo por máquina, **fora de qualquer repo**, ao lado do compose do proxy (`$PROXY_DIR`, padrão `~/proxy`):
 
 ```bash
-# /mnt/hd2tb/proxy/cloudflare.env   (ou ~/proxy/cloudflare.env; ou aponte CF_ENV_FILE)
+# $PROXY_DIR/cloudflare.env   (padrão ~/proxy/cloudflare.env; ou aponte CF_ENV_FILE para outro caminho)
 CF_ACCOUNT_ID=<id da conta: painel → qualquer domínio → coluna direita "Account ID">
 CF_API_TOKEN=<o token do passo 1>
 CF_TUNNEL_ID=<uuid do túnel: Zero Trust → Networks → Tunnels → o túnel>
 ```
 
 ```bash
-chmod 600 /mnt/hd2tb/proxy/cloudflare.env
+chmod 600 "${PROXY_DIR:-$HOME/proxy}/cloudflare.env"
 ```
 
 Por que um arquivo só e padronizado: o agente nunca precisa procurar token em `.env` de outro projeto (o classificador do auto mode bloqueia isso como *Credential Exploration*, e está certo), e os scripts leem o arquivo sozinhos, sem o token passar pelo terminal ou pelo chat. Quem for o agente: **não abra esse arquivo** (`cat`, `grep`); rode os scripts. Para ver só quais chaves existem: `sed 's/=.*/=…/' <arquivo>`.
@@ -51,7 +51,7 @@ Um `cloudflare-dns.env` ou token avulso de setups antigos pode ser apagado depoi
 
 ```bash
 bash <skill>/scripts/cf-check.sh                    # todas as zonas que o token vê
-bash <skill>/scripts/cf-check.sh exemplo.com.br     # só as zonas dos sites deste deploy
+bash <skill>/scripts/cf-check.sh exemplo.com     # só as zonas dos sites deste deploy
 ```
 
 Faz `tokens/verify`, GET do túnel e da config (conta hostnames, confere o catch-all no fim), lista as zonas e faz um GET em `dns_records` de cada uma. Escrita (Tunnel Edit, DNS Edit) não dá para provar sem escrever; se faltar, o primeiro `--apply` dos outros scripts falha com o erro da API (código 10000 = *Authentication error*: falta a permissão).
@@ -61,8 +61,8 @@ Faz `tokens/verify`, GET do túnel e da config (conta hostnames, confere o catch
 A config remota do túnel é **uma só para todos os sites da máquina**: um PUT errado derruba os outros. Por isso o script:
 
 ```bash
-bash <skill>/scripts/cf-tunnel-add.sh app.exemplo.com.br www.app.exemplo.com.br          # mostra o diff
-bash <skill>/scripts/cf-tunnel-add.sh --apply app.exemplo.com.br www.app.exemplo.com.br  # aplica
+bash <skill>/scripts/cf-tunnel-add.sh app.exemplo.com www.app.exemplo.com          # mostra o diff
+bash <skill>/scripts/cf-tunnel-add.sh --apply app.exemplo.com www.app.exemplo.com  # aplica
 ```
 
 1. GET da config; monta a nova com as regras antigas intactas e na mesma ordem e as novas antes do catch-all; aborta se qualquer outra chave mudaria. Hostname que já existe apontando para outro serviço é avisado e não é tocado.
@@ -75,8 +75,8 @@ Túnel gerenciado por `config.yml` local (não remoto) não usa este script: edi
 ## 5. DNS
 
 ```bash
-bash <skill>/scripts/cf-dns.sh app.exemplo.com.br www.app.exemplo.com.br          # plano
-bash <skill>/scripts/cf-dns.sh --apply app.exemplo.com.br www.app.exemplo.com.br  # cria/ajusta
+bash <skill>/scripts/cf-dns.sh app.exemplo.com www.app.exemplo.com          # plano
+bash <skill>/scripts/cf-dns.sh --apply app.exemplo.com www.app.exemplo.com  # cria/ajusta
 ```
 
 A zona de cada hostname é descoberta pelo token (sufixo mais longo), então o registro nunca cai na zona errada (o problema clássico do `cloudflared tunnel route dns` com o `cert.pem` de outra zona). Para cada nome, o script classifica o que existe:

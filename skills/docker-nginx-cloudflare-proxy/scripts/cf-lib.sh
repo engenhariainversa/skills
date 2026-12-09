@@ -4,14 +4,14 @@
 #   CF_ACCOUNT_ID=<id da conta>
 #   CF_API_TOKEN=<token de deploy: Account·Cloudflare Tunnel·Edit, Zone·DNS·Edit, Zone·Zone·Read>
 #   CF_TUNNEL_ID=<uuid do túnel compartilhado>
-# Caminho: $CF_ENV_FILE, senão /mnt/hd2tb/proxy/cloudflare.env, senão ~/proxy/cloudflare.env.
+# Caminho: $CF_ENV_FILE, senão $PROXY_DIR/cloudflare.env (PROXY_DIR padrão: ~/proxy).
 # Nada aqui imprime o token.
 
 CF_API_BASE="${CF_API_BASE:-https://api.cloudflare.com/client/v4}"   # sobrescrever só para testes
 
 cf_env_file() {
   local f
-  for f in "${CF_ENV_FILE:-}" /mnt/hd2tb/proxy/cloudflare.env "$HOME/proxy/cloudflare.env"; do
+  for f in "${CF_ENV_FILE:-}" "${PROXY_DIR:-$HOME/proxy}/cloudflare.env"; do
     [ -n "$f" ] && [ -f "$f" ] && { echo "$f"; return 0; }
   done
   return 1
@@ -20,7 +20,7 @@ cf_env_file() {
 # Carrega CF_ACCOUNT_ID, CF_API_TOKEN e CF_TUNNEL_ID sem ecoar valores. Sai com erro se faltar algo.
 cf_load_env() {
   local f mode v
-  f=$(cf_env_file) || { echo "erro: arquivo de credenciais não encontrado (CF_ENV_FILE, /mnt/hd2tb/proxy/cloudflare.env ou ~/proxy/cloudflare.env)" >&2; return 1; }
+  f=$(cf_env_file) || { echo "erro: arquivo de credenciais não encontrado (CF_ENV_FILE ou ${PROXY_DIR:-$HOME/proxy}/cloudflare.env)" >&2; return 1; }
   mode=$(stat -c '%a' "$f" 2>/dev/null || stat -f '%Lp' "$f")
   [ "$mode" = 600 ] || [ "$mode" = 400 ] || echo "aviso: $f tem modo $mode; rode chmod 600 $f" >&2
   # Lê só as três chaves esperadas; não executa o arquivo como shell. O arquivo é a única
@@ -50,7 +50,7 @@ for e in r.get("errors") or []: print("  [%s] %s" % (e.get("code"), e.get("messa
 }
 
 # Zona (nome e id) que contém o hostname: o sufixo mais longo entre as zonas que o token vê.
-# Uso: read -r ZNAME ZID < <(cf_zone_for app.exemplo.com.br)
+# Uso: read -r ZNAME ZID < <(cf_zone_for app.exemplo.com)
 cf_zone_for() {
   cf_api GET "/zones?per_page=50" | python3 -c 'import sys, json
 h = sys.argv[1].rstrip(".").lower()

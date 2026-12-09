@@ -11,7 +11,7 @@ description: Publica apps em containers Docker num servidor próprio (homelab, V
 navegador -> Cloudflare (TLS) -> tunnel -> proxy-cloudflared -> proxy-nginx:80 -> <app>:3000
 ```
 
-- Um diretório central (por exemplo `/mnt/hd2tb/proxy` ou `~/proxy`) tem o `nginx` e o `cloudflared` em compose.
+- Um diretório central, `$PROXY_DIR` (padrão `~/proxy`), tem o `nginx` e o `cloudflared` em compose.
 - Existe uma rede docker **externa** chamada `proxy`. Cada app entra nela e **não publica portas** no host. O nginx fala com o app pelo nome do container.
 - Um arquivo `nginx/conf.d/<dominio>.conf` por site, sempre `listen 80`: o TLS acontece na borda da Cloudflare. Isso resolve o caso comum de operadora que bloqueia 80/443 de entrada (CGNAT, ONT sem port forward).
 
@@ -38,7 +38,7 @@ Se o arquivo não existe ou alguma linha sai `FALHA`, pare e mostre à pessoa o 
 ```bash
 docker network ls | grep -w proxy
 docker ps --format '{{.Names}}\t{{.Ports}}' | grep -E 'nginx|cloudflared'
-ls /mnt/hd2tb/proxy ~/proxy 2>/dev/null
+ls "${PROXY_DIR:-$HOME/proxy}" 2>/dev/null
 ```
 
 Se já há `proxy-nginx` rodando, pule para **Adicionar um app**. Senão, siga **Criar o proxy**.

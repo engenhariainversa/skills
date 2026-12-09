@@ -5,7 +5,7 @@ description: Cria um app mobile React Native com Expo (SDK 57, React Native 0.86
 
 # App React Native (Expo) no monorepo
 
-Referência viva: o app mobile do termhub (chat com streaming, notificações, sessão com PIN/biometria), que roda em produção com Expo SDK 57. Esta skill destila a estrutura e as decisões; os templates em `assets/` foram instalados, tipados e testados (`tsc` limpo, Jest verde, `expo install --check` sem divergência).
+Referência viva: destilado de um app mobile em produção (chat com streaming, notificações, sessão com PIN/biometria), que roda com Expo SDK 57. Esta skill destila a estrutura e as decisões; os templates em `assets/` foram instalados, tipados e testados (`tsc` limpo, Jest verde, `expo install --check` sem divergência).
 
 ## Stack e por quê
 

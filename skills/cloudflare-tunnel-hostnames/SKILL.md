@@ -64,7 +64,7 @@ curl -s -o /dev/null -w '%{http_code}\n' -H 'Host: app.exemplo.com' http://127.0
 ### 2. Ingress do túnel
 
 ```bash
-bash scripts/cf-add-hostname.sh jarvis app.exemplo.com api.exemplo.com
+bash scripts/cf-add-hostname.sh <nome-do-tunel> app.exemplo.com api.exemplo.com
 ```
 
 Lista o ingress resultante (regras antigas preservadas, catch-all `http_status:404` por último) e faz o `PUT`. Se o túnel é gerenciado por config local (`config.yml`) em vez de token/painel, edite o arquivo e reinicie o `cloudflared` em vez de usar o script.
@@ -73,7 +73,7 @@ Lista o ingress resultante (regras antigas preservadas, catch-all `http_status:4
 
 ```bash
 bash scripts/cf-zones.sh                            # a zona do hostname tem que aparecer aqui
-cloudflared tunnel route dns jarvis app.exemplo.com
+cloudflared tunnel route dns <nome-do-tunel> app.exemplo.com
 ```
 
 Saída esperada: `Added CNAME app.exemplo.com which will route to this tunnel`. Se o nome no log tiver um sufixo de outra zona, o cert está errado — apague o registro na zona antiga e volte em *Credenciais*. Se o registro já existe (ex.: A/CNAME antigo), o comando falha; apague no painel ou use `--overwrite-dns`.

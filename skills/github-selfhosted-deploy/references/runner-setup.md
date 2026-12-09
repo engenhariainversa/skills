@@ -9,7 +9,7 @@ Pré-requisitos: `gh` autenticado com permissão de admin no repo, Docker acess�
 Uma pasta por runner. Use a mesma versão dos runners já instalados (`<pasta>/config.sh --version`) ou a mais recente em https://github.com/actions/runner/releases.
 
 ```bash
-mkdir -p /mnt/hd2tb/github-runner-<app> && cd /mnt/hd2tb/github-runner-<app>
+mkdir -p "${RUNNER_BASE:-$HOME}/actions-runner-<app>" && cd "${RUNNER_BASE:-$HOME}/actions-runner-<app>"
 curl -fsSL -o runner.tar.gz https://github.com/actions/runner/releases/download/v2.337.0/actions-runner-linux-x64-2.337.0.tar.gz
 tar xzf runner.tar.gz && rm runner.tar.gz
 ```
@@ -29,7 +29,7 @@ O token de registro vale 1 hora e é gerado pela API; passe direto para o `confi
 
 ## 3. Instalar como serviço
 
-O `sudo` pede senha num TTY: rode num terminal interativo (aba do termhub, SSH), não pelo agente nem por `!` no Claude Code. Se o `DEPLOY_DIR` for fora da área do usuário, crie a pasta no mesmo bloco, já com o dono que roda o runner, para o `git clone` e o `docker compose` do job não precisarem de sudo:
+O `sudo` pede senha num TTY: rode num terminal interativo (um terminal seu: local, SSH, tmux), não pelo agente nem por `!` no Claude Code. Se o `DEPLOY_DIR` for fora da área do usuário, crie a pasta no mesmo bloco, já com o dono que roda o runner, para o `git clone` e o `docker compose` do job não precisarem de sudo:
 
 ```bash
 sudo install -d -o <usuario-do-servidor> -g <grupo> /opt/<projeto>
@@ -56,7 +56,7 @@ Um job que estava `queued` é pego automaticamente assim que o runner fica `onli
 ## Remover
 
 ```bash
-cd /mnt/hd2tb/github-runner-<app>
+cd "${RUNNER_BASE:-$HOME}/actions-runner-<app>"
 sudo ./svc.sh stop && sudo ./svc.sh uninstall
 ./config.sh remove --token "$(gh api -X POST repos/<owner>/<repo>/actions/runners/remove-token --jq .token)"
 ```
