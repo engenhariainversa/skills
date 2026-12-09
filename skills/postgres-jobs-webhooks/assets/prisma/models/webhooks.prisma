@@ -1,0 +1,68 @@
+// Webhooks de saída (references/outbound-webhooks.md). `ownerId` é o dono dos endpoints
+// (conta, workspace, site): troque pela relação real do seu domínio.
+
+enum WebhookEndpointStatus {
+  ACTIVE
+  DISABLED
+}
+
+model WebhookEndpoint {
+  id               String                @id @default(cuid())
+  ownerId          String
+  url              String
+  events           String[]
+  status           WebhookEndpointStatus @default(ACTIVE)
+  // segredo cifrado (sealSecret); o texto puro aparece só uma vez, na criação
+  secretCiphertext String
+  secretKeyVersion Int
+  // último 2xx: o que impede desligar endpoint saudável
+  lastDeliveredAt  DateTime?
+  disabledAt       DateTime?
+  disabledReason   String? // 'auto' | 'manual'
+  createdAt        DateTime              @default(now())
+  updatedAt        DateTime              @updatedAt
+  deliveries       WebhookDelivery[]
+
+  @@index([ownerId, status])
+}
+
+// Uma ocorrência. O payload é gravado uma vez e reenviado byte a byte.
+model WebhookEvent {
+  id             String            @id
+  ownerId        String
+  type           String
+  // `<recurso>:<id>:<evento>:<versão>`: a mesma ocorrência nunca entra duas vezes
+  idempotencyKey String            @unique
+  payload        Json
+  occurredAt     DateTime
+  createdAt      DateTime          @default(now())
+  deliveries     WebhookDelivery[]
+
+  @@index([createdAt]) // retenção
+}
+
+// Uma entrega (evento x endpoint). É a tabela-fila do dispatcher.
+model WebhookDelivery {
+  id               String          @id @default(cuid())
+  endpointId       String
+  endpoint         WebhookEndpoint @relation(fields: [endpointId], references: [id], onDelete: Cascade)
+  eventId          String
+  event            WebhookEvent    @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  lastStatusCode   Int?
+  lastResponseBody String? // no máximo 1 KiB, sem caracteres de controle
+  lastAttemptAt    DateTime?
+  // controle da fila
+  status           QueueStatus     @default(queued)
+  attempts         Int             @default(0)
+  nextAttemptAt    DateTime        @default(now())
+  claimedBy        String?
+  claimedAt        DateTime?
+  lastError        String?
+  finishedAt       DateTime?
+  createdAt        DateTime        @default(now())
+  updatedAt        DateTime        @updatedAt
+
+  @@unique([eventId, endpointId])
+  @@index([status, nextAttemptAt])
+  @@index([endpointId, createdAt])
+}

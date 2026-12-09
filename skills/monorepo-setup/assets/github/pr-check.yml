@@ -2,11 +2,13 @@ name: PR check
 
 # Roda em todo PR para a main. Pega o que typecheck/lint não pegam e que antes só aparecia
 # no deploy: provider Nest sem registro no módulo (o backend morre no boot), dependência fora
-# do package.json (a imagem usa --frozen-lockfile), migration fora de ordem ou que não
-# reconstrói o schema. Exija este check na proteção da main e deixe a merge queue/auto-merge mesclar.
+# do package.json ou só em @types (a imagem usa pnpm estrito + --frozen-lockfile), app sem
+# linha no stage deps do Dockerfile, migration fora de ordem ou que não reconstrói o schema.
+# Exija o job `ci` na proteção da main. Sem filtro `paths`: check obrigatório que não roda
+# deixa o PR travado.
 #
-# Runner hospedado do GitHub de propósito: o compose publica as mesmas portas da produção
-# e o CI não deve disputar a máquina com o deploy no runner self-hosted.
+# Runner hospedado do GitHub por padrão. CI em runner self-hosted (Postgres em porta aleatória,
+# limites de CPU/memória, store do pnpm local): skill github-selfhosted-deploy.
 
 on:
   pull_request:
@@ -24,18 +26,34 @@ jobs:
         with:
           fetch-depth: 0
 
+      # Nome no formato do Prisma, timestamp único, depois da última da main, nenhuma da main editada/removida.
       - name: Migrations ordered after main, none edited
-        run: bash .github/scripts/check-migration-order.sh origin/${{ github.base_ref }}
+        env:
+          MIGRATIONS_BASE_REF: origin/${{ github.base_ref }}
+        run: node packages/database/scripts/check-migrations.mjs
+
+  dockerfile-manifests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      # Cada apps/<x>/package.json precisa de um COPY no stage deps, senão --frozen-lockfile falha no build.
+      - name: Every app manifest is copied in the deps stage
+        run: |
+          fail=0
+          for p in apps/*/package.json; do
+            grep -q "^COPY $p " Dockerfile || grep -q "^# COPY $p " Dockerfile || { echo "::error::Dockerfile (stage deps) não copia $p"; fail=1; }
+          done
+          exit "$fail"
 
   production-images:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     env:
-      # Valores descartáveis só para o compose de produção aceitar subir.
       COMPOSE: docker compose --env-file .env.ci -f docker-compose.yml -p ci
     steps:
       - uses: actions/checkout@v4
 
+      # Valores descartáveis só para o compose de produção aceitar subir.
       - name: Write throwaway .env
         run: |
           cat > .env.ci <<'ENV'
@@ -44,6 +62,7 @@ jobs:
           POSTGRES_DB=ci
           DATABASE_URL=postgresql://ci:ci@db:5432/ci
           JWT_SECRET=ci-only-not-a-secret
+          CORS_ORIGINS=http://localhost:4051,http://localhost:4052
           NEXT_PUBLIC_API_URL=http://localhost:4050
           NEXT_PUBLIC_GRAPHQL_PATH=/graphql
           ENV
@@ -51,28 +70,34 @@ jobs:
       - name: Build every production image
         run: $COMPOSE build
 
-      # Banco vazio: o boot do backend roda `migrate deploy` desde a primeira migration.
-      - name: Start db + backend
-        run: $COMPOSE up -d db backend
-
-      - name: Wait for backend to be healthy
+      # O mesmo passo do deploy: migrations num container avulso, banco vazio, desde a primeira.
+      - name: Migrate an empty database
         run: |
-          cid=$($COMPOSE ps -q backend)
-          for i in $(seq 1 60); do
-            status=$(docker inspect --format='{{.State.Health.Status}}' "$cid" 2>/dev/null || echo missing)
-            echo "attempt $i: backend health = $status"
-            [ "$status" = "healthy" ] && exit 0
-            sleep 5
-          done
-          echo "backend did not become healthy"
-          $COMPOSE logs --tail=200 backend
-          exit 1
+          $COMPOSE up -d --wait db
+          $COMPOSE run --rm --no-deps backend pnpm --filter @repo/database db:migrate:deploy
 
-      # Banco montado só pelas migrations == schema da pasta prisma/? Se não, falta migration
-      # ou alguém escreveu uma à mão.
+      # --wait espera o healthcheck de cada serviço; boot quebrado (DI do Nest, módulo ausente) falha aqui.
+      - name: Start every service and wait for healthy
+        run: $COMPOSE up -d --wait --wait-timeout 300
+
+      # Banco montado só pelas migrations == schema da pasta prisma/? Se não, falta migration.
       - name: Migrations rebuild the schema
         run: $COMPOSE exec -T backend pnpm --filter @repo/database db:migrate:check
+
+      - name: Logs
+        if: failure()
+        run: $COMPOSE logs --tail=200
 
       - name: Tear down
         if: always()
         run: $COMPOSE down -v
+
+  # Agregador: o único check a exigir na proteção da main.
+  ci:
+    if: always()
+    needs: [migrations, dockerfile-manifests, production-images]
+    runs-on: ubuntu-latest
+    steps:
+      - if: contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled')
+        run: exit 1
+      - run: echo "todos os jobs passaram"

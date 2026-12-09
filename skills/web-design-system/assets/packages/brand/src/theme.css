@@ -1,0 +1,126 @@
+/* GERADO por src/render-css.ts a partir de src/tokens.ts. Não edite: rode `pnpm --filter @repo/brand gen:css`. */
+
+@theme {
+  --font-sans: var(--font-face-body), system-ui, sans-serif;
+  --font-heading: var(--font-face-heading), system-ui, sans-serif;
+  --font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  --radius-sm: 4px;
+  --radius-md: 6px;
+  --radius-lg: 8px;
+  --radius-xl: 12px;
+}
+
+:root,
+[data-theme='light'] {
+  color-scheme: light;
+  --app-bg: #f6f7f9;
+  --app-surface: #ffffff;
+  --app-surface-raised: #ffffff;
+  --app-subtle: #eef0f3;
+  --app-border: #e1e4e8;
+  --app-border-strong: #878f99;
+  --app-text: #101418;
+  --app-text-muted: #58626d;
+  --app-text-inverse: #f3f5f7;
+  --app-primary: #2f5bd3;
+  --app-primary-hover: #244ab5;
+  --app-on-primary: #ffffff;
+  --app-primary-ink: #2449b0;
+  --app-primary-soft: #e8eefc;
+  --app-focus: #2f5bd3;
+  --app-success: #17703f;
+  --app-success-soft: #e1f4e8;
+  --app-warning: #8a5a00;
+  --app-warning-soft: #fff1d6;
+  --app-danger: #c62828;
+  --app-danger-soft: #fde4e4;
+  --app-on-danger: #ffffff;
+  --app-info: #0b6e80;
+  --app-info-soft: #ddf4f8;
+}
+
+[data-theme='dark'] {
+  color-scheme: dark;
+  --app-bg: #0d1014;
+  --app-surface: #151a20;
+  --app-surface-raised: #1c232b;
+  --app-subtle: #222a33;
+  --app-border: #29313b;
+  --app-border-strong: #66717d;
+  --app-text: #eef1f4;
+  --app-text-muted: #9ba6b2;
+  --app-text-inverse: #0d1014;
+  --app-primary: #7ea2ff;
+  --app-primary-hover: #9ab6ff;
+  --app-on-primary: #0d1014;
+  --app-primary-ink: #9ab6ff;
+  --app-primary-soft: #1a2540;
+  --app-focus: #7ea2ff;
+  --app-success: #3ecf8e;
+  --app-success-soft: #10291d;
+  --app-warning: #ffb020;
+  --app-warning-soft: #2e2210;
+  --app-danger: #ff6b6b;
+  --app-danger-soft: #361518;
+  --app-on-danger: #0d1014;
+  --app-info: #46d2ee;
+  --app-info-soft: #0e2a33;
+}
+
+/* "Sistema": o layout não põe data-theme e o sistema operacional decide. */
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme]) {
+    color-scheme: dark;
+    --app-bg: #0d1014;
+    --app-surface: #151a20;
+    --app-surface-raised: #1c232b;
+    --app-subtle: #222a33;
+    --app-border: #29313b;
+    --app-border-strong: #66717d;
+    --app-text: #eef1f4;
+    --app-text-muted: #9ba6b2;
+    --app-text-inverse: #0d1014;
+    --app-primary: #7ea2ff;
+    --app-primary-hover: #9ab6ff;
+    --app-on-primary: #0d1014;
+    --app-primary-ink: #9ab6ff;
+    --app-primary-soft: #1a2540;
+    --app-focus: #7ea2ff;
+    --app-success: #3ecf8e;
+    --app-success-soft: #10291d;
+    --app-warning: #ffb020;
+    --app-warning-soft: #2e2210;
+    --app-danger: #ff6b6b;
+    --app-danger-soft: #361518;
+    --app-on-danger: #0d1014;
+    --app-info: #46d2ee;
+    --app-info-soft: #0e2a33;
+  }
+}
+
+@theme inline {
+  --color-bg: var(--app-bg);
+  --color-surface: var(--app-surface);
+  --color-surface-raised: var(--app-surface-raised);
+  --color-subtle: var(--app-subtle);
+  --color-border: var(--app-border);
+  --color-border-strong: var(--app-border-strong);
+  --color-text: var(--app-text);
+  --color-text-muted: var(--app-text-muted);
+  --color-text-inverse: var(--app-text-inverse);
+  --color-primary: var(--app-primary);
+  --color-primary-hover: var(--app-primary-hover);
+  --color-on-primary: var(--app-on-primary);
+  --color-primary-ink: var(--app-primary-ink);
+  --color-primary-soft: var(--app-primary-soft);
+  --color-focus: var(--app-focus);
+  --color-success: var(--app-success);
+  --color-success-soft: var(--app-success-soft);
+  --color-warning: var(--app-warning);
+  --color-warning-soft: var(--app-warning-soft);
+  --color-danger: var(--app-danger);
+  --color-danger-soft: var(--app-danger-soft);
+  --color-on-danger: var(--app-on-danger);
+  --color-info: var(--app-info);
+  --color-info-soft: var(--app-info-soft);
+}

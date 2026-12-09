@@ -1,0 +1,116 @@
+---
+name: nestjs-api-baseline
+description: Base de segurança e infraestrutura de um backend NestJS (GraphQL + REST, Prisma, Postgres) e da sessão web no Next.js que fala com ele - login por código de e-mail, refresh token com rotação por família e detecção de reuso, links de uso único, login social verificado no servidor, sessão no Next com rotação single-flight e safeNext, chaves de API só com hash e escopos, matriz de permissões testada, rate limit em camadas, catálogo de códigos de erro (nunca 502/504), segredos cifrados com rotação de chave, env validado por zod, e-mail com SMTP opcional, upload por magic bytes, auditoria e os testes de DI e schema. Use sempre que o usuário pedir "login", "autenticação", "refresh token", "sessão", "esqueci minha senha", "login com Google/Apple", "chave de API", "permissões/papéis", "rate limit", "upload de arquivo/imagem", "e-mail transacional", "erros da API", "segredo cifrado no banco", "rotacionar chave", "validar env", "cron no Nest", "auditoria", ou ao subir o primeiro backend NestJS de um projeto.
+---
+
+# Base de segurança e infraestrutura do backend NestJS
+
+Destilado de backends NestJS em produção. Cada regra aqui nasceu de um incidente, uma revisão de segurança ou uma queda de deploy. Pressupõe o monorepo da skill `monorepo-setup` (`apps/backend`, `@repo/database`, Next em `apps/<app>`).
+
+## Quando usar
+
+- Primeiro backend do projeto: siga a ordem abaixo antes da primeira feature.
+- Backend existente: use a tabela de references para o tema pedido e confira os testes do passo 9.
+
+## Passo a passo (ordem de prioridade)
+
+### 1. Env e erros (dia 1)
+
+- Copie `assets/apps/backend/src/config/env.ts` e `scripts/codegen-env.ts`. O app falha no boot com o nome da variável errada, nunca com o valor. Codegen roda sem `.env`.
+- Copie o catálogo `assets/packages/api-contract/src/errors/` para o pacote compartilhado e `src/common/{errors,problem.filter,request-id.middleware}.ts`. Ligue `formatError: formatGraphQLError` no GraphQLModule e o `RequestIdMiddleware` para todas as rotas.
+- Regra: a API devolve **código**, nunca frase. O front traduz, com teste de catálogo. Nenhum código mapeia para 502/504. Detalhes: `references/errors.md`.
+
+### 2. Autenticação
+
+- Models em `assets/packages/database/prisma/models/auth.prisma`.
+- `src/auth/`: `tokens`, `auth.service`, `refresh-tokens.service`, `one-time-tokens.service`, `identity-verifier`, `session.guard` (REST e GraphQL, exige `kind`), `auth.resolver`, `auth.module`.
+- Access JWT de 15 min com `kind`; refresh opaco de 30 dias, só o hash no banco, rotação a cada uso, família por login, reuso derruba a família.
+- Variantes (social verificado, OAuth web com PKCE, ticket de tempo real): `references/auth.md`.
+
+### 3. Sessão web no Next
+
+- Copie `assets/packages/session/` como `@repo/session`. Rotação só em route handler e server action, single-flight por token, `safeNext` em todo `?next=`, `Location` relativo. `references/web-session.md`.
+
+### 4. Permissões e isolamento
+
+- `src/permissions/`: tabela única `PERMISSIONS`, `@Can()` em toda mutation, teste estático que reprova mutation sem `@Can`. Recurso de outro tenant responde `NOT_FOUND`. `references/api-keys-and-permissions.md`.
+
+### 5. Rate limit
+
+- `ThrottlerModule.forRoot(THROTTLERS)` + `AppThrottlerGuard` como `APP_GUARD`. Login apertado por `@Throttle`. Next repassa o IP com `proxyFetch`. Teste exige política em todo controller REST. `references/rate-limit.md`.
+
+### 6. Segredos em repouso
+
+- Credencial de terceiro no banco só cifrada: `src/common/crypto.ts` (AES-256-GCM, anel versionado, AAD = id da linha) e `scripts/rotate-secrets.ts`. `references/secrets.md`.
+
+### 7. E-mail
+
+- `src/mail/`: porta `Mailer`, SMTP opcional (sem SMTP só loga e nada quebra), templates puros com `escapeHtml`, Mailpit no compose de dev. `references/mail.md`.
+
+### 8. API pública, upload, auditoria, cron (quando a feature pedir)
+
+- Chaves de API: `src/api-keys/`. Upload e imagens: `src/files/`, `src/storage/`, `src/media/` e `references/uploads.md`. Auditoria e cron: `references/config-and-ops.md`.
+
+### 9. Testes que seguram a base
+
+- `src/app.module.spec.ts` (DI compila sem banco; módulo órfão reprova), `src/schema.spec.ts` (schema sem banco), `src/app.throttle.spec.ts`, `src/permissions/permissions.spec.ts`, `test/{db-url-guard,setup-env,test-app,fake-fetch}.ts`. `references/testing.md`.
+
+Antes de cada um: leia `references/pitfalls.md` (DI do Nest, `@Global`, `@Args` nullable, WebSocket de 100 MiB).
+
+## Ligações no AppModule e no main.ts
+
+```ts
+// app.module.ts (além do que a skill monorepo-setup já traz)
+@Module({
+  imports: [
+    GraphQLModule.forRoot<ApolloDriverConfig>({ /* ... */ formatError: (f) => formatGraphQLError(f), includeStacktraceInErrorResponses: false }),
+    ThrottlerModule.forRoot(THROTTLERS),
+    ScheduleModule.forRoot(),
+    PrismaModule, MailModule, AuthModule, /* features */
+  ],
+  providers: [{ provide: APP_GUARD, useClass: AppThrottlerGuard }, SocketLimits],
+})
+export class AppModule implements NestModule {
+  configure(consumer: MiddlewareConsumer) {
+    consumer.apply(RequestIdMiddleware).forRoutes('*');
+  }
+}
+
+// main.ts
+const app = await NestFactory.create<NestExpressApplication>(AppModule);
+app.set('trust proxy', 1);              // um salto: o nginx do proxy
+app.useBodyParser('json', { limit: '1mb' });
+```
+
+O `ProblemFilter` vai com `@UseFilters(ProblemFilter)` nos controllers REST (ou global, se a API for só REST).
+
+## Mapa das references
+
+| Arquivo | Cobre |
+|---|---|
+| `references/auth.md` | código por e-mail, refresh com família, links de uso único, login social, OAuth web com PKCE e cookie + hint, ticket de tempo real, models |
+| `references/web-session.md` | `@repo/session`: cookies, single-flight, rota de refresh, `ensureFreshSession`, `safeNext`, `Location` relativo, middleware |
+| `references/api-keys-and-permissions.md` | chave com prefixo tipado, hash, exibição, escopos, chave publicável por Origin; matriz de permissões, `@Can`, testes, multi-tenant |
+| `references/rate-limit.md` | baldes anônimo/usuário/chave/ipStrict, IP real com segredo interno, teste de política, limiter em memória |
+| `references/errors.md` | catálogo, status, problem+json, formatError, 422 vs 503, Retry-After, X-Request-Id, teste de tradução no front |
+| `references/secrets.md` | envelope `v{n}.iv.tag.ct`, AAD, anel de chaves, rotação passo a passo, máscara |
+| `references/mail.md` | porta Mailer, SMTP opcional, LogMailer, templates puros, Mailpit |
+| `references/uploads.md` | multipart REST, magic bytes, limite em duas camadas = nginx, storage sem traversal, download com Bearer, sharp |
+| `references/config-and-ops.md` | env com zod, preload de codegen, cron com interruptor, auditoria sanitizada |
+| `references/testing.md` | smoke do DI, schema sem banco, guarda do banco `_test`, TestApp, fakeFetch, matriz papel × resolver |
+| `references/pitfalls.md` | Sintoma → Causa → Regra dos erros que já derrubaram deploy |
+
+## Regras que valem para tudo
+
+- **Só o hash no banco** para todo segredo que a API gera (código, refresh, link, chave). Segredo de terceiro que a API precisa usar de volta: cifrado (passo 6).
+- **Consumo atômico** por `updateMany` com o campo de estado no `where` (`consumedAt: null`, `revokedAt: null`, `usedAt: null`) e `count === 1`. Nunca "lê, confere, grava".
+- **Comparação em tempo constante** (`timingSafeEqual`) para hash e segredo compartilhado, com tamanho conferido antes.
+- **Resposta que não vaza existência**: e-mail desconhecido, token inválido, recurso de outro tenant respondem igual ao caso "não existe".
+- **Log sem segredo**: erro inesperado loga classe e código, nunca a mensagem de terceiro (pode ecoar token, corpo ou SQL).
+- **Porta + fake** para todo provedor externo (e-mail, identidade, HTTP): produção injeta o real, teste injeta o fake por `overrideProvider`.
+
+## Próximos passos
+
+- Webhooks de entrada e saída, `Idempotency-Key` em POST e fila de jobs no Postgres ficam fora desta skill.
+- Nginx com `client_max_body_size` e rate limit na borda: skill `docker-nginx-cloudflare-proxy`.
+- Cliente mobile com refresh single-flight: skill `react-native-mobile-app`.

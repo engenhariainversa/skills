@@ -4,17 +4,29 @@ dist/
 web-build/
 expo-env.d.ts
 
-# Projetos nativos são gerados pelo EAS Build (prebuild); nunca commitados
+# Projetos nativos são gerados pelo `expo prebuild --clean` a cada build; nunca commitados
 /ios
 /android
 .kotlin/
 *.orig.*
+
+# Saída dos builds locais (skill mobile-release) e export web das capturas (skill store-assets)
+/build
+dist-store/
+
+# Assinatura e credenciais: ficam fora do repo (~/.config/<slug>/). Só o certificado PÚBLICO de OTA entra.
 *.jks
+*.keystore
 *.p8
 *.p12
 *.key
 *.mobileprovision
 *.pem
+!certs/ota-certificate.pem
+credentials/
+credentials.json
+google-services.json
+GoogleService-Info.plist
 
 # Metro
 .metro-health-check*

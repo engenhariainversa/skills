@@ -47,6 +47,93 @@ test/                         setups do Jest, fakes de módulos nativos, helpers
 | Tokens, chaves, qualquer segredo | `expo-secure-store` via `vault` (Keychain/Keystore, `WHEN_UNLOCKED_THIS_DEVICE_ONLY`) |
 | Preferências, cache de listas, rascunhos | MMKV via `persist` do zustand (`createJSONStorage(() => mmkvStateStorage)`) |
 | Escritas frequentes (streaming) | throttle da escrita no MMKV + flush quando o app vai para background |
+| Ações feitas sem rede, para enviar depois | fila offline-first em MMKV (abaixo) |
+
+### Fila offline-first
+
+Para o que a pessoa conclui sem rede e não pode se perder (registro de campo, checklist, treino): a ação vai para
+uma fila persistida em MMKV e é reenviada quando a rede volta (sinal `appForeground`, reconexão, ou botão "tentar
+de novo").
+
+- **Id gerado no app** (`crypto.randomUUID()` ou `expo-crypto`) é a **chave de idempotência** no backend: a mutation
+  de criação aceita o id e, se já existe, devolve o mesmo registro. Reenviar depois de uma resposta perdida não
+  duplica nada. Item com várias mutations repete todas; cada uma precisa ser idempotente.
+- Cada item guarda `attempts` e `lastError` (o que mostrar na tela) e `rejected`.
+- **Erro de rede** para a passada e mantém a ordem; os próximos esperam. **Recusa definitiva** do servidor
+  (validação, permissão, inexistente) marca `rejected: true`, a fila segue para o próximo, e a pessoa **descarta**
+  o item na tela (nunca some sozinho).
+- `flush()` single-flight: chamado durante um envio, agenda mais uma passada em vez de rodar em paralelo.
+- Assina `sessionEnded` e zera (regra 4).
+
+```ts
+// src/features/sync/viewmodel/createSyncQueueStore.ts
+import { create } from 'zustand';
+import { createJSONStorage, persist, type StateStorage } from 'zustand/middleware';
+import { sessionEnded } from '@/services/signal';
+
+export type Pending<T> = T & { id: string; attempts: number; lastError: string | null; rejected: boolean };
+
+export function createSyncQueueStore<T>(deps: {
+  send: (item: Pending<T>) => Promise<void>; // as mutations idempotentes, em ordem
+  isRejection: (err: unknown) => boolean;     // 4xx de domínio: não adianta tentar de novo
+  storage: StateStorage;
+}) {
+  let inFlight: Promise<void> | null = null;
+  let rerun = false;
+
+  const store = create<{ items: Pending<T>[]; flushing: boolean; enqueue(i: T & { id: string }): void; flush(): Promise<void>; discard(id: string): void; reset(): void }>()(
+    persist(
+      (set, get) => ({
+        items: [],
+        flushing: false,
+        enqueue(item) {
+          if (get().items.some((i) => i.id === item.id)) return;
+          set({ items: [...get().items, { ...item, attempts: 0, lastError: null, rejected: false }] });
+          void get().flush();
+        },
+        flush() {
+          if (inFlight) { rerun = true; return inFlight; }
+          inFlight = (async () => { do { rerun = false; await run(); } while (rerun); })().finally(() => { inFlight = null; });
+          return inFlight;
+        },
+        discard: (id) => set({ items: get().items.filter((i) => i.id !== id) }),
+        reset: () => set({ items: [], flushing: false }),
+      }),
+      { name: 'sync-queue', storage: createJSONStorage(() => deps.storage), partialize: (s) => ({ items: s.items }) },
+    ),
+  );
+
+  const patch = (id: string, changes: Partial<Pending<T>>) =>
+    store.setState({ items: store.getState().items.map((i) => (i.id === id ? { ...i, ...changes } : i)) });
+
+  async function run() {
+    const pending = store.getState().items.filter((i) => !i.rejected);
+    if (!pending.length) return;
+    store.setState({ flushing: true });
+    try {
+      for (const item of pending) {
+        try {
+          await deps.send(item);
+          store.getState().discard(item.id);
+        } catch (err) {
+          const lastError = err instanceof Error ? err.message : String(err);
+          const rejected = deps.isRejection(err);
+          patch(item.id, { attempts: item.attempts + 1, lastError, rejected });
+          if (!rejected) break; // sem rede: os seguintes esperam, na mesma ordem
+        }
+      }
+    } finally {
+      store.setState({ flushing: false });
+    }
+  }
+
+  sessionEnded.subscribe(() => store.getState().reset());
+  return store;
+}
+```
+
+Teste em `logic` com o `MockTransport`: enfileirar offline, voltar a rede e conferir um registro só no servidor;
+recusa marca `rejected` e não bloqueia o próximo; `flush` concorrente não envia duas vezes.
 
 ## Auth: do simples ao forte
 

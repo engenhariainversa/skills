@@ -1,0 +1,48 @@
+// Fila no Postgres (references/queue.md). Toda tabela-fila tem as mesmas colunas de controle;
+// o worker genérico (assets/src/queue/worker.ts) depende só delas. Copie o bloco para a sua
+// tabela e acrescente as colunas do domínio.
+
+enum QueueStatus {
+  queued // esperando ou em retry (claimedBy != null = alguém está rodando)
+  done
+  dead // desistiu: erro definitivo, tentativas esgotadas ou interrompido com efeito colateral
+}
+
+// Exemplo genérico: um job com tipo e payload.
+model Job {
+  id            String      @id @default(cuid())
+  type          String
+  payload       Json
+  // controle da fila
+  status        QueueStatus @default(queued)
+  attempts      Int         @default(0)
+  nextAttemptAt DateTime    @default(now())
+  claimedBy     String?
+  claimedAt     DateTime?
+  lastError     String?
+  finishedAt    DateTime?
+  createdAt     DateTime    @default(now())
+  updatedAt     DateTime    @updatedAt
+
+  @@index([status, nextAttemptAt]) // claim
+  @@index([status, finishedAt]) // retenção
+}
+
+// Purga de cache da Cloudflare por URL (references/edge-purge-indexnow.md).
+// Uma linha = um pedido à API = até 30 URLs (limite fora do plano Enterprise).
+model CachePurge {
+  id            String      @id @default(cuid())
+  urls          String[]
+  status        QueueStatus @default(queued)
+  attempts      Int         @default(0)
+  nextAttemptAt DateTime    @default(now())
+  claimedBy     String?
+  claimedAt     DateTime?
+  lastError     String?
+  finishedAt    DateTime?
+  createdAt     DateTime    @default(now())
+  updatedAt     DateTime    @updatedAt
+
+  @@index([status, nextAttemptAt])
+  @@index([status, finishedAt])
+}

@@ -81,6 +81,34 @@ const client = createApolloClient({
 - **Conexões ociosas**: o `graphql-ws` manda ping a cada 12 s por padrão; `proxy_read_timeout 300s` do nginx e o Cloudflare Tunnel não derrubam a conexão. Se mudar o nginx, mantenha o timeout maior que o intervalo de ping.
 - **Cloudflare Access** na frente da API bloqueia o upgrade de apps nativos; a rota da API fica fora do Access (skill `cloudflare-tunnel-hostnames`).
 - **Backpressure**: subscription que dispara muito (streaming de texto, telemetria) merece agrupar eventos no service antes de publicar; cada `publish` vira um frame por assinante.
+- **Tamanho de frame (`maxPayload`)**: o `@nestjs/graphql` cria os servidores `ws` sem opções, então eles aceitam frames de até **100 MiB**, de qualquer cliente, antes de qualquer auth (o corpo HTTP costuma estar limitado a 1 MB). O `ws` lê `server.options.maxPayload` a cada upgrade, então basta ajustar as instâncias no bootstrap. Elas são privadas do driver: se a estrutura mudar numa atualização, recuse subir em vez de rodar sem limite.
+
+  ```ts
+  // src/realtime/socket-limits.ts — registre como provider em qualquer módulo importado pelo AppModule
+  import { Injectable, type OnApplicationBootstrap } from '@nestjs/common';
+  import { ModuleRef } from '@nestjs/core';
+  import { GraphQLModule } from '@nestjs/graphql';
+
+  const MAX_PAYLOAD_BYTES = 64 * 1024;
+  type SocketServer = { options?: { maxPayload?: number } };
+
+  @Injectable()
+  export class SocketLimits implements OnApplicationBootstrap {
+    constructor(private readonly moduleRef: ModuleRef) {}
+
+    onApplicationBootstrap(): void {
+      const gql = this.moduleRef.get(GraphQLModule, { strict: false }) as unknown as {
+        graphQlAdapter?: { _subscriptionService?: { wss?: SocketServer; subTransWs?: SocketServer } };
+      };
+      const svc = gql?.graphQlAdapter?._subscriptionService;
+      if (!svc?.wss?.options) throw new Error('maxPayload: servidor WebSocket do GraphQL não encontrado; recusando subir sem limite');
+      for (const s of [svc.wss, svc.subTransWs]) if (s?.options) s.options.maxPayload = MAX_PAYLOAD_BYTES;
+    }
+  }
+  ```
+
+  Conferido com `@nestjs/graphql`/`@nestjs/apollo` 13.4. Cubra com um e2e que manda um frame maior e espera o fechamento `1009`.
+- **Ticket curto em vez do access token** (front web que guarda a sessão em cookie httpOnly): o JS da página não deve segurar o access token só para abrir o WebSocket. Uma mutation autenticada por cookie (`realtimeTicket`) devolve um JWT de ~60 s `{ sub, kind: 'realtime' }`, assinado com o mesmo segredo; o client o põe em `connectionParams` e pede outro a cada reconexão (`connectionParams` é função). Os dois lados recusam o `kind` alheio: os guards HTTP rejeitam `kind: 'realtime'`, e o `onConnect` só aceita `kind: 'realtime'` (verifique com `algorithms: ['HS256']`). Assim, um ticket vazado vale um minuto e só abre o socket. Nunca logue o ticket. App mobile, que guarda o token no keychain, pode seguir com o access token.
 
 ## Testar do terminal (sem front)
 

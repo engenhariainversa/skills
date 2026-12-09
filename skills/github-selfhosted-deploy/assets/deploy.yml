@@ -1,47 +1,170 @@
-name: Deploy (self-hosted)
+name: Deploy (produção)
 
+# Todo push na main vai para produção. O runner de deploy faz checkout na pasta de trabalho dele e
+# constrói de lá; o .env e os backups ficam em STATE_DIR, fora de qualquer checkout (o
+# actions/checkout roda `git clean -ffdx` e apagaria um .env guardado junto do código).
+# Variante por tag vX.Y.Z: references/rollback-and-migrations.md.
 on:
   push:
     branches: [main]
   workflow_dispatch:
+    inputs:
+      force_healthcheck_failure:
+        description: Forçar a falha do health check (testa o rollback)
+        type: boolean
+        default: false
 
+# Um deploy por vez e nenhum é cancelado no meio (um deploy cortado deixa a stack pela metade).
+# Com vários na fila, o GitHub mantém só o mais novo esperando.
 concurrency:
-  group: deploy-prod
+  group: deploy-production
   cancel-in-progress: false
+
+permissions:
+  contents: read
 
 jobs:
   deploy:
-    runs-on: [self-hosted, <label>]
-    timeout-minutes: 30
+    # Runner de deploy, separado dos runners de CI (references/ci-selfhosted.md).
+    runs-on: [self-hosted, <app>, deploy]
+    timeout-minutes: 45
+    # No nível do job: todo passo que chama `docker compose` (build, run, ps, logs) precisa das
+    # mesmas variáveis, senão o `${VAR:?required}` do compose falha só naquele passo.
     env:
-      DEPLOY_DIR: /caminho/para/<app>
+      STATE_DIR: /srv/<app>
+      ENV_FILE: /srv/<app>/.env
+      COMPOSE: docker compose --env-file /srv/<app>/.env -f docker-compose.yml -f docker-compose.prod.yml
+      # Serviços construídos aqui. Cada um tem `image: <app>-<serviço>` fixo no compose (sem tag):
+      # é o que permite a tag :previous e o rollback.
+      SERVICES: api web
+      DB_SERVICE: db
+      MIGRATE_SERVICE: api
+      MIGRATE_CMD: pnpm --filter @repo/database db:migrate:deploy
+      # Confere banco ≡ schema do código depois do deploy. Vazio pula.
+      DRIFT_CMD: pnpm --filter @repo/database db:migrate:check
+      BACKUP_BEFORE_MIGRATE: '1'
+      BACKUP_KEEP: '10'
+      # serviço=URL vista DE DENTRO do container (host atrás do Access não responde de fora).
+      HEALTH_CHECKS: api=http://127.0.0.1:4000/health web=http://127.0.0.1:3000/
+      # Hosts públicos testados no nginx do proxy local (header Host, sem passar pela borda).
+      PUBLIC_HOSTS: <dominio> api.<dominio>
+      PROXY_CONF_DIR: /srv/proxy/nginx/conf.d
+      PROXY_CONTAINER: proxy-nginx
+      VHOST: deploy/nginx/<app>.conf
+      FORCE_HEALTHCHECK_FAILURE: ${{ inputs.force_healthcheck_failure || false }}
     steps:
-      - name: Atualizar codigo no diretorio de producao
-        run: |
-          cd "$DEPLOY_DIR"
-          git fetch "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" main
-          git checkout -q main
-          git merge --ff-only FETCH_HEAD
-          git log --oneline -1
+      - name: Checkout
+        uses: actions/checkout@v4
 
-      - name: Build e subir containers
+      # `bash script.sh`: não depende do bit executável no git.
+      - name: Garantir o .env no servidor
+        run: bash deploy/ensure-env.sh "$ENV_FILE"
+
+      # Se o build falha, nada mudou: a versão antiga segue no ar.
+      - name: Build das imagens
         run: |
-          cd "$DEPLOY_DIR"
-          export GIT_SHA=$(git rev-parse --short HEAD)
-          export BUILD_TIME=$(date -u +%Y-%m-%dT%H:%M:%SZ)
-          docker compose --profile prod up -d --build --remove-orphans
+          GIT_SHA=$(git rev-parse --short HEAD) BUILD_TIME=$(date -u +%Y-%m-%dT%H:%M:%SZ) \
+            $COMPOSE build $SERVICES
+
+      # pg_dump de dentro do container do banco, com as credenciais dele (nada passa pelo log).
+      # Primeiro deploy: o banco ainda não existe, nada a salvar.
+      - name: Backup do banco antes da migration
+        if: env.BACKUP_BEFORE_MIGRATE == '1'
+        run: |
+          if [ -z "$($COMPOSE ps -q --status running "$DB_SERVICE")" ]; then
+            echo "banco fora do ar (primeiro deploy?): sem backup"; exit 0
+          fi
+          mkdir -p "$STATE_DIR/backups"
+          umask 077
+          f="$STATE_DIR/backups/$(date -u +%Y%m%dT%H%M%SZ)-${GITHUB_SHA::7}.dump"
+          $COMPOSE exec -T "$DB_SERVICE" sh -c 'pg_dump -U "$POSTGRES_USER" -d "$POSTGRES_DB" -Fc' > "$f.tmp"
+          mv "$f.tmp" "$f"
+          ls -1t "$STATE_DIR"/backups/*.dump | tail -n +$((BACKUP_KEEP + 1)) | xargs -r rm -f
+          echo "backup: $f ($(du -h "$f" | cut -f1))"
+
+      # Container avulso com a imagem NOVA, antes de recriar qualquer coisa: se a migration falha,
+      # o app antigo continua no ar. `run` sobe o banco se ele ainda não existe (depends_on).
+      - name: Migrations
+        run: $COMPOSE run --rm "$MIGRATE_SERVICE" $MIGRATE_CMD
+
+      # A imagem de cada container no ar vira <imagem>:previous. Lida do container, não da tag:
+      # o build acima já moveu a :latest para a versão nova.
+      - name: Marcar as imagens atuais como :previous
+        run: |
+          : > "$RUNNER_TEMP/previous"
+          for s in $SERVICES; do
+            cid=$($COMPOSE ps -q "$s")
+            [ -n "$cid" ] || { echo "$s fora do ar: sem :previous (primeiro deploy?)"; continue; }
+            name=$(docker inspect -f '{{.Config.Image}}' "$cid")
+            repo=$name; case "${name##*/}" in *:*) repo=${name%:*} ;; esac
+            docker tag "$(docker inspect -f '{{.Image}}' "$cid")" "$repo:previous"
+            echo "$s $repo" >> "$RUNNER_TEMP/previous"
+            echo "$repo:previous <- $s"
+          done
+
+      # --wait só espera de verdade se TODO serviço tem healthcheck; sem ele, basta "running".
+      - name: Subir a versão nova
+        id: up
+        run: $COMPOSE up -d --remove-orphans --wait --wait-timeout 300
+
+      # deploy/install-vhost.sh vem da skill docker-nginx-cloudflare-proxy: cmp, nginx -t, reload
+      # só se mudou, e volta o arquivo antigo se o teste falhar.
+      - name: Instalar o vhost no proxy
+        run: bash deploy/install-vhost.sh "$VHOST"
+
+      - name: Drift check (banco ≡ schema)
+        if: env.DRIFT_CMD != ''
+        run: $COMPOSE exec -T "$MIGRATE_SERVICE" $DRIFT_CMD
 
       - name: Health check
+        id: health
         run: |
-          cd "$DEPLOY_DIR"
-          for i in $(seq 1 30); do
-            if docker compose exec -T app node -e "fetch('http://localhost:3000/').then(r=>process.exit(r.status<500?0:1)).catch(()=>process.exit(1))"; then
-              echo "app respondendo"; exit 0
-            fi
-            sleep 2
+          probe='fetch(process.argv[1]).then(r=>{console.log(process.argv[1],r.status);process.exit(r.status<500?0:1)}).catch(e=>{console.log(process.argv[1],e.message);process.exit(1)})'
+          for pair in $HEALTH_CHECKS; do
+            s=${pair%%=*}; url=${pair#*=}; ok=0
+            for _ in $(seq 1 30); do
+              # node em vez de curl: a imagem de produção não tem curl.
+              if $COMPOSE exec -T "$s" node -e "$probe" "$url"; then ok=1; break; fi
+              sleep 2
+            done
+            [ "$ok" = 1 ] || { echo "::error::$s não respondeu em $url"; exit 1; }
           done
-          echo "app nao respondeu em 60s"; docker compose logs --tail=50 app; exit 1
+          for h in $PUBLIC_HOSTS; do
+            code=$(curl -s -o /dev/null -w '%{http_code}' --max-time 15 -H "Host: $h" -H 'X-Forwarded-Proto: https' http://127.0.0.1/)
+            echo "proxy $h -> $code"
+            case "$code" in 2??|3??) ;; *) echo "::error::$h respondeu $code pelo proxy local"; exit 1 ;; esac
+          done
+          if [ "$FORCE_HEALTHCHECK_FAILURE" = "true" ]; then
+            echo "::warning::force_healthcheck_failure: falhando de propósito para testar o rollback"
+            exit 1
+          fi
 
+      # Um fluxo real de ponta a ponta (ex.: o que o CMS publica aparece na landing). Opcional.
+      - name: Smoke test
+        id: smoke
+        run: |
+          if [ -f deploy/smoke.sh ]; then bash deploy/smoke.sh; else echo "sem deploy/smoke.sh"; fi
+
+      # Só quando a versão nova subiu e não respondeu. Falha de build ou de migration não chega
+      # aqui: nesses casos a versão antiga nunca saiu do ar. Migrations não voltam
+      # (references/rollback-and-migrations.md). O run termina vermelho de qualquer jeito.
+      - name: Rollback para :previous
+        if: failure() && (steps.up.outcome == 'failure' || steps.health.outcome == 'failure' || steps.smoke.outcome == 'failure')
+        run: |
+          [ -s "$RUNNER_TEMP/previous" ] || { echo "::error::sem :previous; nada para voltar"; exit 1; }
+          svcs=""
+          while read -r s repo; do
+            docker tag "$repo:previous" "$repo:latest"
+            svcs="$svcs $s"
+          done < "$RUNNER_TEMP/previous"
+          $COMPOSE up -d --no-build --wait --wait-timeout 300 $svcs
+          echo "::error::versão nova não entrou; rollback para :previous concluído ($svcs )"
+
+      - name: Logs
+        if: failure()
+        run: $COMPOSE logs --tail=150 || true
+
+      # Só imagens sem tag: a :previous fica até o próximo deploy.
       - name: Limpar imagens antigas
         if: success()
         run: docker image prune -f

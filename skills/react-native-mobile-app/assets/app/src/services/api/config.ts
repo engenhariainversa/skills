@@ -1,6 +1,7 @@
 /**
- * Backend do app. Constante por build: o EAS injeta EXPO_PUBLIC_API_URL por perfil (eas.json) e o
- * `expo start` lê do .env local. Sem tela para trocar servidor em produção.
+ * Backend do app. Constante por build: o release injeta EXPO_PUBLIC_API_URL por perfil
+ * (scripts/profiles.mjs, skill mobile-release) e o `expo start` lê do .env local. Sem tela para
+ * trocar servidor em produção.
  */
 export const API_URL = (process.env.EXPO_PUBLIC_API_URL || 'http://localhost:4050').replace(/\/+$/, '');
 

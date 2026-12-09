@@ -1,0 +1,32 @@
+# Overlay do ambiente "prod" no servidor (um arquivo por ambiente: docker-compose.<ambiente>.yml).
+# Entra por cima do docker-compose.yml:
+#   docker compose --env-file <fora-do-checkout>/.env -f docker-compose.yml -f docker-compose.prod.yml up -d --wait
+# O que muda em relação à base:
+#   - `name` fixo: o projeto não depende do nome da pasta do checkout (runner, worktree);
+#   - `container_name` fixo: é o nome que o nginx do proxy resolve (skill docker-nginx-cloudflare-proxy);
+#   - rede externa `proxy` nos serviços públicos e `ports: !reset []`: nada publicado no host.
+# Origens e URLs públicas do ambiente ficam aqui ou no .env do servidor, nunca no código.
+name: <projeto>-prod
+
+services:
+  db:
+    container_name: <projeto>-prod-db
+
+  backend:
+    container_name: <projeto>-prod-backend
+    networks: [default, proxy]
+    ports: !reset []
+
+  cms:
+    container_name: <projeto>-prod-cms
+    networks: [default, proxy]
+    ports: !reset []
+
+  landing:
+    container_name: <projeto>-prod-landing
+    networks: [default, proxy]
+    ports: !reset []
+
+networks:
+  proxy:
+    external: true

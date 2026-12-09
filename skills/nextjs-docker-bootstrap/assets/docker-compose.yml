@@ -31,6 +31,14 @@ services:
     volumes:
       # dados gravados pelo app; volume nomeado, sobrevive ao deploy
       - data:/data
+    # Sem healthcheck, `up --wait` e o deploy só esperam "running". A imagem não tem curl: usa o Node.
+    # 127.0.0.1, não localhost: o server escuta em IPv4 e localhost pode resolver para ::1.
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/').then(r=>process.exit(r.status<500?0:1)).catch(()=>process.exit(1))"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+      start_period: 20s
     profiles: ["prod"]
 
 volumes:

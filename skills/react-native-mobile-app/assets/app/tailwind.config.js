@@ -1,6 +1,6 @@
 // Cores vêm de variáveis CSS (src/theme/tokens.ts), trocadas pelo ThemeProvider: `bg-app-bg`,
 // `text-app-text` etc. funcionam em claro e escuro sem `dark:` espalhado pelas telas.
-const keys = ['bg', 'surface', 'surface2', 'border', 'text', 'muted', 'accent', 'danger', 'ok'];
+const keys = ['bg', 'surface', 'surface-raised', 'border', 'text', 'text-muted', 'primary', 'danger', 'success'];
 
 /** @type {import('tailwindcss').Config} */
 module.exports = {

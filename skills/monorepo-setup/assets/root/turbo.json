@@ -2,16 +2,29 @@
   "$schema": "https://turbo.build/schema.json",
   "ui": "stream",
   "tasks": {
-    "build": {
+    "codegen": {
       "dependsOn": ["^build"],
+      "outputs": ["schema.gql", "src/generated/**"]
+    },
+    "build": {
+      "dependsOn": ["^build", "codegen"],
+      "env": ["NEXT_PUBLIC_*", "GIT_SHA", "BUILD_TIME"],
       "outputs": [".next/**", "!.next/cache/**", "dist/**"]
     },
-    "dev": {
-      "cache": false,
-      "persistent": true
+    "typecheck": {
+      "dependsOn": ["^build", "codegen"]
     },
     "lint": {
       "dependsOn": ["^build"]
+    },
+    "test": {
+      "dependsOn": ["^build", "codegen"],
+      "passThroughEnv": ["DATABASE_URL", "DATABASE_URL_TEST", "JWT_SECRET", "TZ"]
+    },
+    "dev": {
+      "dependsOn": ["^build"],
+      "cache": false,
+      "persistent": true
     },
     "clean": {
       "cache": false

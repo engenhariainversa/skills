@@ -1,0 +1,23 @@
+// Idempotency-Key de POST público (references/idempotency.md).
+
+enum IdempotencyStatus {
+  IN_PROGRESS
+  COMPLETED
+}
+
+model IdempotencyKey {
+  id             String            @id @default(cuid())
+  // escopo da chave: id da chave de API, da conta... duas contas podem usar a mesma chave
+  scope          String
+  key            String
+  requestHash    String // sha256 do JSON canônico do corpo
+  status         IdempotencyStatus @default(IN_PROGRESS)
+  lockedUntil    DateTime
+  resourceId     String?
+  responseStatus Int?
+  createdAt      DateTime          @default(now())
+  updatedAt      DateTime          @updatedAt
+
+  @@unique([scope, key])
+  @@index([createdAt]) // purge
+}

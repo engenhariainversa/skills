@@ -1,0 +1,27 @@
+{
+  "$comment": "Ficha das lojas. Textos longos em <locale>/*.txt. Aplicada por `node scripts/store-sync/index.mjs --platform ios|android [--dry-run]`. Contato do revisor e conta demo ficam fora do git (review.env).",
+  "locale": "pt-BR",
+  "assetsDir": "../../<admin>/public/store-assets",
+  "urls": {
+    "privacyPolicy": "https://<dominio>/privacidade",
+    "support": "https://<dominio>/suporte",
+    "marketing": "https://<dominio>"
+  },
+  "contactEmail": "<contato@dominio>",
+  "copyright": "<ano> <Razão social>",
+  "ios": {
+    "bundleId": "<com.dominio.app>",
+    "demoAccountRequired": true,
+    "screenshots": {
+      "APP_IPHONE_67": "iphone-6.9",
+      "APP_IPHONE_65": "iphone-6.5"
+    }
+  },
+  "android": {
+    "packageName": "<com.dominio.app>",
+    "defaultLanguage": "pt-BR",
+    "screenshots": { "phoneScreenshots": "android" },
+    "featureGraphic": "covers/play-feature-graphic-1024x500.png",
+    "icon": "covers/play-icon-512.png"
+  }
+}

@@ -1,17 +1,63 @@
-# <app> — modo Cloudflare Tunnel: cloudflared -> nginx:80 -> <container>:<porta> (TLS na borda da Cloudflare)
+# <app> no proxy: cloudflared -> nginx:80 -> containers do app na rede "proxy" (TLS na borda da Cloudflare).
+# Fonte da verdade: deploy/nginx/<app>.conf no repo do app. O deploy instala (install-vhost.sh:
+# cmp -> nginx -t -> reload só se mudou). Não edite a cópia instalada no proxy.
+#
+# - Upstream por variável + resolver do Docker: container recriado é achado em até 10 s, sem
+#   reload, e o nginx -t passa mesmo com o container parado. Host literal no proxy_pass é
+#   resolvido uma vez no load: container recriado = 502 até o próximo reload.
+# - X-Forwarded-For e X-Real-IP só com CF-Connecting-IP: atrás do túnel o endereço anexado seria
+#   o do cloudflared. O app confia em exatamente um proxy (Express: trust proxy 1).
+# - $connection_upgrade vem do map em 00-maps.conf (um por servidor, nunca dentro do vhost).
+# - A app nunca devolve 502/504 atrás da Cloudflare: ela troca pela página dela (use 422/503).
+
+# www -> raiz
 server {
     listen 80;
-    server_name <dominio> www.<dominio>;
+    server_name www.<dominio>;
+    return 301 https://<dominio>$request_uri;
+}
+
+# site público
+server {
+    listen 80;
+    server_name <dominio>;
+    if ($http_x_forwarded_proto = "http") { return 301 https://$host$request_uri; }
+    resolver 127.0.0.11 valid=10s ipv6=off;
+    set $upstream_<app>_web <app>-web;
+
     location / {
-        proxy_pass http://<container>:<porta>;
+        proxy_pass http://$upstream_<app>_web:3000;
         proxy_http_version 1.1;
         proxy_set_header Host              $host;
         proxy_set_header X-Real-IP         $http_cf_connecting_ip;
-        proxy_set_header X-Forwarded-For   $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-For   $http_cf_connecting_ip;
+        proxy_set_header X-Forwarded-Host  $host;
         proxy_set_header X-Forwarded-Proto https;
         proxy_set_header Upgrade           $http_upgrade;
-        proxy_set_header Connection        "upgrade";
+        proxy_set_header Connection        $connection_upgrade;
+        proxy_read_timeout 60s;
+        client_max_body_size 1m;
+    }
+}
+
+# API: GraphQL/REST + WebSocket. Fica FORA do Cloudflare Access se o app mobile, webhooks ou
+# outro domínio chamam (fetch de outra origem não passa pelo login do Access).
+server {
+    listen 80;
+    server_name api.<dominio>;
+    resolver 127.0.0.11 valid=10s ipv6=off;
+    set $upstream_<app>_api <app>-api;
+
+    location / {
+        proxy_pass http://$upstream_<app>_api:4000;
+        proxy_http_version 1.1;
+        proxy_set_header Host              $host;
+        proxy_set_header X-Real-IP         $http_cf_connecting_ip;
+        proxy_set_header X-Forwarded-For   $http_cf_connecting_ip;
+        proxy_set_header X-Forwarded-Proto https;
+        proxy_set_header Upgrade           $http_upgrade;
+        proxy_set_header Connection        $connection_upgrade;
         proxy_read_timeout 300s;
-        client_max_body_size 10m;
+        client_max_body_size 20m;
     }
 }

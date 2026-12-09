@@ -1,0 +1,46 @@
+// Webhooks de entrada (references/inbound-webhooks.md).
+
+// O que o provedor mandou, como mandou. É também a tabela-fila do processamento.
+model InboundEvent {
+  id            String      @id @default(cuid())
+  provider      String
+  // id da ENTREGA (x-request-id, id do evento do provedor): dedupe de reenvio
+  deliveryId    String
+  type          String
+  // id do objeto no provedor (pagamento, post...); null = evento sem objeto
+  ref           String?
+  headers       Json // só a allowlist
+  rawBody       String // bytes exatos: reverificar assinatura e reprocessar
+  receivedAt    DateTime    @default(now())
+  // controle da fila
+  status        QueueStatus @default(queued)
+  attempts      Int         @default(0)
+  nextAttemptAt DateTime    @default(now())
+  claimedBy     String?
+  claimedAt     DateTime?
+  lastError     String?
+  finishedAt    DateTime?
+  createdAt     DateTime    @default(now())
+  updatedAt     DateTime    @updatedAt
+
+  @@unique([provider, deliveryId])
+  @@index([provider, ref])
+  @@index([status, nextAttemptAt])
+  @@index([status, finishedAt])
+}
+
+// Exemplo de registro de domínio alimentado pelo webhook: um por objeto do provedor.
+// A idempotência do DOMÍNIO é esta unique (upsert), não a do evento.
+model Payment {
+  id          String   @id @default(cuid())
+  provider    String
+  providerRef String
+  status      String
+  amountMinor Int // centavos
+  currency    String // ISO 4217; nunca some valores de moedas diferentes
+  paidAt      DateTime?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@unique([provider, providerRef])
+}

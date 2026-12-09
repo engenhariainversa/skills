@@ -53,6 +53,57 @@ gh run list --repo <owner>/<repo> --limit 3
 
 Um job que estava `queued` é pego automaticamente assim que o runner fica `online`. Se o run já expirou, dispare de novo: `gh workflow run "<nome do workflow>" --repo <owner>/<repo>`.
 
+## Vários runners no mesmo repo (deploy + pool de CI)
+
+Um runner de deploy e 2-3 de CI, cada um na sua pasta, labels diferentes (`ci-selfhosted.md`):
+
+```bash
+bash scripts/runner-register.sh <owner>/<repo> <app>,deploy /srv/<app>
+RUNNER_DIR=$HOME/actions-runner-<app>-ci-1 ADD_RUNNER=1 bash scripts/runner-register.sh <owner>/<repo> <app>-ci
+RUNNER_DIR=$HOME/actions-runner-<app>-ci-2 ADD_RUNNER=1 bash scripts/runner-register.sh <owner>/<repo> <app>-ci
+```
+
+O script dá ao runner o nome `<host>-<pasta sem o prefixo actions-runner->`, então pastas diferentes geram nomes diferentes. Registrando à mão, o `--name` precisa ser único.
+
+## Slice dos runners (limite de CPU/RAM)
+
+A CI divide a máquina com a produção. Todos os runners da máquina entram num slice do systemd com teto, e os containers dos jobs entram nele com `--cgroup-parent`. Os números abaixo são para uma máquina de 8 núcleos e 32 GB: deixe folga para a produção.
+
+```bash
+sudo tee /etc/systemd/system/github-runners.slice > /dev/null <<'EOF'
+[Unit]
+Description=GitHub Actions runners (CI e deploy)
+
+[Slice]
+CPUQuota=600%
+MemoryHigh=16G
+MemoryMax=20G
+EOF
+
+# Um drop-in por serviço de runner (o nome sai de: systemctl list-units 'actions.runner.*')
+for svc in $(systemctl list-units --type=service --plain --no-legend 'actions.runner.*' | awk '{print $1}'); do
+  sudo mkdir -p "/etc/systemd/system/$svc.d"
+  printf '[Service]\nSlice=github-runners.slice\n' | sudo tee "/etc/systemd/system/$svc.d/slice.conf" > /dev/null
+done
+sudo systemctl daemon-reload
+sudo systemctl restart 'actions.runner.*'
+systemctl status github-runners.slice --no-pager | head -20       # os runners aparecem aqui
+```
+
+Reinicie os runners sem job rodando. Runner novo registrado depois precisa do mesmo drop-in.
+
+O `--cgroup-parent=github-runners.slice` exige o Docker com driver de cgroup do systemd (padrão em cgroup v2: `docker info | grep -i cgroup` mostra `systemd` e `2`).
+
+## Pool de redes do Docker
+
+Com vários jobs com `services:` e stacks de outros projetos, o pool padrão (~31 redes) esgota. Em `/etc/docker/daemon.json` (mescle com o que já existe; escolha uma faixa que não colida com a LAN nem com VPN):
+
+```json
+{ "default-address-pools": [{ "base": "10.200.0.0/16", "size": 24 }] }
+```
+
+`sudo systemctl restart docker` numa hora sem CI nem deploy: sem `live-restore`, o restart derruba e sobe todos os containers da máquina. Redes existentes mantêm as faixas delas.
+
 ## Remover
 
 ```bash

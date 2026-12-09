@@ -1,40 +1,34 @@
-# Build, EAS e publicação
+# Build, dev build e publicação
+
+Sem EAS na nuvem. O build de desenvolvimento e o de release rodam numa máquina da equipe (Mac para iOS); release, OTA e lojas estão na skill **`mobile-release`**. Aqui fica o que o app precisa para chegar lá.
 
 ## Development build, não Expo Go
 
-Qualquer módulo nativo fora do Expo Go (MMKV, crypto, SDK de mapa/anúncio) exige **development build**: um app seu, instalado no aparelho/simulador, com `expo-dev-client`, que carrega o JS do Metro. Faça isso desde o dia 1; migrar depois é retrabalho.
+Qualquer módulo nativo fora do Expo Go (MMKV, crypto, SDK de mapa) exige **development build**: um app seu com `expo-dev-client` que carrega o JS do Metro. Faça desde o dia 1.
 
 ```bash
 cd apps/mobile
-npx eas-cli login
-npx eas-cli init                                   # 1x por conta: grava extra.eas.projectId no app.json
-npx eas-cli build --profile development --platform ios      # ou android; gera o instalável
-pnpm --filter mobile start                         # Metro; o dev build conecta nele
+pnpm exec expo run:ios          # prebuild local + compila + instala no simulador/aparelho (Mac com Xcode)
+pnpm exec expo run:android      # idem com Android SDK (Mac ou Linux)
+pnpm --filter mobile start      # nas próximas vezes: só o Metro; o dev build conecta nele
 ```
 
-`ios/` e `android/` **não** são commitados: o EAS roda `expo prebuild` na nuvem a partir do `app.json` (Continuous Native Generation). Mudança nativa = plugin no `app.json` + novo dev build. Só JS mudou? Basta o Metro.
+`ios/` e `android/` **não** são commitados: o `expo prebuild` os gera a partir do `app.json`/plugins (Continuous Native Generation). Mudança nativa = plugin/permissão/lib no config + novo dev build. Só JS? Metro basta.
 
-## Perfis do eas.json
+## Ambientes e URL da API
 
-| Perfil | Uso | Distribuição |
-|---|---|---|
-| `development` | dev client, aponta para API de dev/staging | internal (link/QR) |
-| `preview` | build de teste "como produção" para quem testa | internal |
-| `production` | lojas, `autoIncrement` do build number | store |
+- Desenvolvimento: `.env` local (`EXPO_PUBLIC_API_MODE`, `EXPO_PUBLIC_API_URL`), lido pelo `expo start`. Sem `.env`, modo mock.
+- Release e OTA: `apps/mobile/scripts/profiles.mjs` (perfis `staging` e `production`), exportado com `EXPO_NO_DOTENV=1`. Não há `eas.json`.
+- Todo `EXPO_PUBLIC_*` é embutido no bundle e legível: **nunca segredo**.
+- Mudar a URL da API de um build instalado exige OTA (o perfil do canal) ou build novo.
 
-`EXPO_PUBLIC_*` de cada perfil entram no bundle **no build**. Mudar a URL da API exige novo build (ou update OTA do JS). Nunca ponha segredo em `EXPO_PUBLIC_*`: vai legível dentro do app.
+## Pacotes do workspace
 
-`appVersionSource: "remote"`: o EAS guarda o build number; não edite à mão.
-
-## Monorepo no EAS
-
-- O EAS faz upload do repositório inteiro e roda o install com o gerenciador detectado pelo lockfile da raiz (pnpm).
-- Package do workspace consumido compilado (ex.: `@repo/api-contract` com `dist/`): o hook `"eas-build-post-install": "pnpm --filter @repo/api-contract build"` no `package.json` do app compila depois do install, na nuvem. Localmente, `prestart`/Turborepo fazem o mesmo.
-- `.easignore` (ou `.gitignore`) enxuga o upload: ignore `apps/*/.next`, `node_modules`, dumps.
+O app importa `@repo/api-contract` (e outros pacotes) de `dist/`. Os scripts de release e OTA rodam `turbo run build --filter=<app>^...` antes; no dev, `prestart` ou o Turborepo fazem o mesmo.
 
 ## Rodar sem Node na máquina
 
-O host de servidor não tem Node: typecheck e testes rodam em container (mesmo padrão das outras skills):
+Num servidor sem Node, typecheck e testes rodam em container:
 
 ```bash
 docker run --rm -u "$(id -u):$(id -g)" -e HOME=/tmp -e COREPACK_HOME=/tmp/cp -e COREPACK_ENABLE_DOWNLOAD_PROMPT=0 \
@@ -42,35 +36,50 @@ docker run --rm -u "$(id -u):$(id -g)" -e HOME=/tmp -e COREPACK_HOME=/tmp/cp -e 
   && corepack pnpm@10 --filter mobile typecheck && corepack pnpm@10 --filter mobile test'
 ```
 
-Build na nuvem também dá para disparar de container com `EXPO_TOKEN` (token de acesso da conta Expo, guardado como secret, nunca no repo): `npx eas-cli build --profile preview --platform android --non-interactive --no-wait`.
+O Metro para desenvolver no aparelho roda numa máquina na mesma rede do celular (ou `expo start --tunnel`).
 
-O Metro para desenvolver no aparelho precisa rodar numa máquina na mesma rede do celular (ou `expo start --tunnel`); normalmente é o laptop de quem desenvolve.
+## Checks de CI
 
-## Credenciais e lojas (a cargo de quem opera)
-
-- iOS: conta Apple Developer; `npx eas-cli credentials` gera/gerencia certificados e profiles. Push: chave APNs (.p8) no EAS.
-- Android: keystore gerado e guardado pelo EAS; push via conta de serviço FCM v1 no EAS.
-- Nunca commite `.p8`, `.p12`, `.jks`, `.mobileprovision`, `google-services.json` de produção (o `.gitignore` do template já cobre os binários).
-- `npx eas-cli submit --profile production` envia para as lojas depois de configurar App Store Connect / Play Console.
+- Gate: `typecheck`, `test`, `lint` e um **bundle de release** (`EXPO_NO_DOTENV=1 pnpm exec expo export:embed --platform android --dev false --entry-file index.ts --bundle-output /tmp/x.bundle --assets-dest /tmp/assets --reset-cache`, dentro de `apps/mobile`). Ele pega dependência não declarada (pnpm) que o Jest não pega.
+- **Não** é gate: `expo install --check`. Ele compara com o patch mais recente publicado para o SDK (consulta a rede na hora): o mesmo lockfile passa hoje e falha amanhã. Rode à mão antes de cada build de release (`pnpm --filter mobile deps:check`) e corrija com `expo install --fix` num PR próprio.
 
 ## Permissões
 
-Declare no `app.json`, em pt-BR, com o *porquê* (a revisão da Apple rejeita texto genérico):
+Declare no `app.json`, em pt-BR, com o **porquê** (a revisão da Apple rejeita texto genérico):
 
 ```json
 "ios": { "infoPlist": { "NSCameraUsageDescription": "A câmera é usada para ..." } },
-"plugins": [["expo-location", { "locationWhenInUsePermission": "Sua localização mostra as máquinas perto de você." }]]
+"plugins": [["expo-location", { "locationWhenInUsePermission": "Sua localização mostra as lojas perto de você." }]]
 ```
 
-Plugins de módulos Expo (`expo-location`, `expo-camera`, `expo-image-picker`, `expo-notifications`, `expo-local-authentication`) aceitam as strings de permissão como opção; prefira isso a editar `infoPlist` à mão. Android: liste só as permissões usadas em `android.permissions`.
+Prefira a opção do plugin do módulo (`expo-location`, `expo-camera`, `expo-image-picker`, `expo-notifications`, `expo-local-authentication`) a editar `infoPlist`. Android: só as permissões usadas em `android.permissions`.
 
 ## Push (expo-notifications)
 
-Plugin `["expo-notifications", { "color": "#..." }]` no `app.json`, `Notifications.getExpoPushTokenAsync({ projectId })` depois do login (projectId vem de `Constants.expoConfig.extra.eas.projectId`), `PUT /push-token` no backend, envio pelo Expo Push Service. Payload com ids para deep link (`<scheme>://rota/<id>`), nunca conteúdo sensível. Precisa de dev build e aparelho físico.
+- Plugin `["expo-notifications", { "color": "#..." }]`. O `projectId` do Expo (`extra.eas.projectId`, do projeto criado em expo.dev) existe **só** para `getExpoPushTokenAsync({ projectId })`; as credenciais APNs (.p8) e FCM v1 ficam no projeto do Expo Push Service. Sem EAS Build/Update.
+- **Android: canal de alta importância criado ANTES do prompt de permissão** (Android 13+ quer um canal antes) e a cada abertura logada, idempotente:
 
-## Checklist antes de um build de produção
+```ts
+await Notifications.setNotificationChannelAsync('<canal>', {
+  name: '<Nome visível>',
+  importance: Notifications.AndroidImportance.HIGH,
+  sound: 'default',
+  vibrationPattern: [0, 250, 250, 250],
+  lockscreenVisibility: Notifications.AndroidNotificationVisibility.PUBLIC,
+});
+```
 
-1. `pnpm --filter mobile typecheck && pnpm --filter mobile test`
-2. `npx expo install --check` (versões alinhadas ao SDK) e `npx expo-doctor`
-3. `EXPO_PUBLIC_API_URL` do perfil `production` aponta para a API certa
-4. Ícone, splash, nome, `bundleIdentifier`/`package` definitivos (trocar depois = app novo na loja)
+  O backend envia com `channelId: '<canal>'`. Sem isso a notificação chega silenciosa.
+- Token: `PUT /push-token` depois do login e de novo quando mudar; o backend apaga o dispositivo quando o envio responde `DeviceNotRegistered`.
+- Payload só com ids. O toque vira rota por uma função pura testada (`routeForNotification(data)`), que valida o id e ignora o resto.
+- iOS: `aps-environment` = `production` nos builds de loja (o `app.config.js` da `mobile-release` grava a partir do perfil).
+- Precisa de dev build e aparelho físico.
+
+## Checklist antes de um build de release
+
+1. `pnpm --filter mobile typecheck && pnpm --filter mobile test` e o bundle de release (acima).
+2. `pnpm --filter mobile deps:check` (manual) e `npx expo-doctor`.
+3. `version`, `ios.buildNumber`, `android.versionCode` acima do último enviado.
+4. Ícone, splash, nome, `bundleIdentifier`/`package` definitivos (trocar depois = app novo na loja). Ícones pela skill `store-assets`.
+5. OTA configurado (URL, certificado, canal) **antes do 1º build**: skill `mobile-release`.
+6. Build e envio: `node scripts/release.mjs <ios|android> <staging|production>` (skill `mobile-release`).

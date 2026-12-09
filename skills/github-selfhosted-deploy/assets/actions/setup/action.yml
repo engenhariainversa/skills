@@ -1,0 +1,23 @@
+name: Preparar o workspace
+description: pnpm, Node e dependências a partir do store do pnpm no disco do runner.
+
+# Sem `cache: pnpm` no setup-node: no runner self-hosted o store já fica no disco
+# (npm_config_store_dir no workflow), e salvar/baixar pelo cache do Actions levava minutos por job.
+# Copie para .github/actions/setup/action.yml.
+runs:
+  using: composite
+  steps:
+    # Versão vem de `packageManager` no package.json. Instalado na pasta deste runner: o padrão
+    # (~/setup-pnpm) é do usuário, compartilhado por todos os runners dele, e jobs começando
+    # juntos apagavam o pnpm um do outro (ENOTEMPTY no rmdir).
+    - uses: pnpm/action-setup@v4
+      with:
+        dest: ${{ runner.tool_cache }}/setup-pnpm
+
+    - uses: actions/setup-node@v4
+      with:
+        node-version: 22
+
+    - name: Instalar dependências
+      shell: bash
+      run: pnpm install --frozen-lockfile
