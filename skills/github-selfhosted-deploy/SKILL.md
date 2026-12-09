@@ -15,8 +15,8 @@ Pré-requisitos no repo: `docker-compose.yml` com profile `prod` e serviço `app
 
 Copie `assets/deploy.yml` para `.github/workflows/deploy.yml` e ajuste:
 
-- `DEPLOY_DIR`: pasta do projeto no servidor (ex.: `/mnt/hd2tb/projetos/<app>`). Tem que ser um clone do repo com a `main` checada.
-- `runs-on: [self-hosted, <label>]`: o label que o runner do servidor tem (ex.: `jarvis`). Veja com `gh api repos/<owner>/<repo>/actions/runners --jq '.runners[] | [.name,.status,([.labels[].name]|join(","))]'`.
+- `DEPLOY_DIR`: pasta do projeto no servidor (ex.: `/srv/<app>`). Tem que ser um clone do repo com a `main` checada.
+- `runs-on: [self-hosted, <label>]`: o label que o runner do servidor tem (ex.: `meu-servidor`). Veja com `gh api repos/<owner>/<repo>/actions/runners --jq '.runners[] | [.name,.status,([.labels[].name]|join(","))]'`.
 - `concurrency.group`: mantém um deploy por vez; dois pushes seguidos não disputam o `docker compose`.
 
 O health check usa `docker compose exec app node -e "fetch(...)"` em vez de `curl` no host porque o app não publica portas quando está atrás do proxy.

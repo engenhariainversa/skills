@@ -32,12 +32,12 @@ post() {
 }
 
 # válido
-post -F name='Maria Silva' -F email='maria@exemplo.com' -F phone='62999990000' -F city='Goiânia' \
+post -F name='Maria Silva' -F email='maria@exemplo.com' -F phone='11999990000' -F city='São Paulo' \
      -F area=recepcao -F availability=sabado -F availability=domingo -F consent=on \
   | grep -o 'Inscrição recebida!\|Revise os campos'
 
 # duplicado (mesmo e-mail em maiúsculas)
-post -F name='Maria Silva' -F email='MARIA@exemplo.com' -F phone='62999990000' -F city='Goiânia' \
+post -F name='Maria Silva' -F email='MARIA@exemplo.com' -F phone='11999990000' -F city='São Paulo' \
      -F area=recepcao -F availability=sabado -F consent=on | grep -o 'E-mail já cadastrado'
 
 # inválido

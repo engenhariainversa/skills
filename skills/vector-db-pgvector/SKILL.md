@@ -5,7 +5,7 @@ description: Adiciona busca por similaridade semântica (banco vetorizado) a um 
 
 # pgvector + serviço de embeddings, tudo em Docker
 
-Referência viva: o projeto termhub (memória de decisões do chat: cada resposta vira um vetor e perguntas quase idênticas recebem a resposta anterior como sugestão). Esta skill tira dali o que é genérico. O mesmo mecanismo serve para dedup de conteúdo gerado: antes de publicar um item novo, busca os vizinhos mais próximos e recusa se estiver perto demais.
+Referência viva: destilado de um sistema em produção (memória de decisões de um chat: cada resposta vira um vetor e perguntas quase idênticas recebem a resposta anterior como sugestão). Esta skill tira dali o que é genérico. O mesmo mecanismo serve para dedup de conteúdo gerado: antes de publicar um item novo, busca os vizinhos mais próximos e recusa se estiver perto demais.
 
 ## Arquitetura
 

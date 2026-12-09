@@ -109,7 +109,7 @@ export function VolunteerForm() {
             defaultValue={v.phone}
             aria-invalid={!!e.phone}
             className={inputClass}
-            placeholder="(62) 99999-9999"
+            placeholder="(11) 99999-9999"
           />
         </Field>
       </div>
@@ -125,7 +125,7 @@ export function VolunteerForm() {
             defaultValue={v.city}
             aria-invalid={!!e.city}
             className={inputClass}
-            placeholder="Goiânia"
+            placeholder="São Paulo"
           />
         </Field>
         <Field label="Área de interesse" htmlFor="area" error={e.area}>
