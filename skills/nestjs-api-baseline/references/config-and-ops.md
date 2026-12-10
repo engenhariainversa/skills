@@ -13,6 +13,7 @@ Assets: `assets/apps/backend/src/config/env.ts`, `src/scripts/codegen-env.ts`, `
   - `booleanish`: `true|1|yes|on` liga, o resto desliga.
   - `optionalUrl`: URL ou ausente.
   - Validador de chave usando o **mesmo parser** do runtime (`parseKeyRing`).
+- Regras entre variáveis no `superRefine`: `STAFF_JWT_SECRET` diferente de `JWT_SECRET`, `AUTH_GOOGLE_FAKE` proibido em produção, Google obrigatório quando o fake está desligado.
 - Erro lista `nome: motivo` de cada variável, **nunca o valor**.
 - Toda variável também no `.env.example` comentada (skill `monorepo-setup`).
 

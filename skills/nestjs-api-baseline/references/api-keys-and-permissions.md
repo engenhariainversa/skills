@@ -65,6 +65,10 @@ export class ItemsResolver {
    - **Rode do papel mais fraco para o mais forte.** Se o owner vem primeiro, a chamada dele muda o estado (desliga algo, sobe um limite) e os outros caem em "nada a mudar" em vez de `FORBIDDEN`. Ou resete o estado entre papéis.
    - Junte as falhas numa lista e compare com `[]`: um erro mostra todos.
 
+### Staff: matriz própria
+
+A equipe do CMS/admin tem `STAFF_PERMISSIONS` (`src/staff-auth/staff-permissions.ts`) e `@StaffCan('recurso.acao')`, que autentica como staff e confere o papel no mesmo guard. Papel do app nunca vale no staff e vice-versa (o teste confere). Resolver de staff mora em `src/staff-*` e tem tudo com prefixo `staff` no schema; o teste estático exige `@StaffCan` ali e `@Can` no resto. Regras do admin (último admin, não mudar o próprio papel): `references/auth.md`.
+
 ## Isolamento multi-tenant
 
 - Toda consulta de recurso de tenant filtra por `tenantId` do contexto (do JWT ou da sessão), nunca do argumento.

@@ -40,6 +40,7 @@ Prioridade: **P0** quebra produção, perde dado ou é recusado na loja · **P1*
 | `theme.css` gerado ou testado em paridade com os tokens; contraste AA testado | teste no `packages/brand` | P1 | web-design-system |
 | Componentes shadcn/ui (Radix) num pacote `packages/ui` tematizado; sem controle nativo (`<select>`, `window.confirm`) | `ls packages/ui/components.json`; `grep -rnE "<select\|window\.confirm" apps` | P1 | web-design-system |
 | Tema por cookie lido no layout server (sem flash) | `grep -n "cookies()" apps/*/app/layout.tsx`; ausência de tema em `localStorage` | P1 | web-design-system |
+| Escuro é o tema padrão (`:root` escuro, `parseTheme` sem cookie devolve `dark`), com opções escuro, claro e sistema no menu de perfil; mobile idem | `grep -n "defaultScheme\|DEFAULT" packages/brand/src/tokens.ts packages/ui/src/lib/theme.ts`; `grep -rn "'dark'" apps/mobile/src/ui/theme-preference.ts` | P1 | web-design-system, react-native-mobile-app |
 | Fontes locais, nunca `next/font/google` (quebra o build em Docker) | `grep -rn "next/font/google" apps packages` vazio | P0 | web-design-system |
 | Direção visual: destaque só em ação, vermelho só em erro, sem sombras, sem badges genéricos, fonte fora do padrão de IA | `docs/brand.md` + revisão do catálogo | P2 | web-design-system |
 | Catálogo `/dev/components` (tema e papel por query, `notFound` em produção) | `ls apps/*/app/**/dev/components/page.tsx` | P2 | web-design-system |
@@ -49,6 +50,7 @@ Prioridade: **P0** quebra produção, perde dado ou é recusado na loja · **P1*
 | Premissa | Detectar | P | Skill |
 |---|---|---|---|
 | Todos os painéis usam o mesmo shell compartilhado (admin incluso) | `grep -rl "AppShell" apps/*/app/**/layout.tsx` cobre todo app com painel | P0 | spa-app-shell |
+| CMS/admin é app próprio da população staff: sessão `<app>_staff`, login só Google + código, sem cadastro, `/sem-acesso`, nav filtrado por `staffMe.permissions` | `grep -rn "cookiePrefix" apps/*/lib/session.ts`; `grep -rn "staffMe" apps/` | P0 | spa-app-shell, nestjs-api-baseline |
 | Sidebar recolhível em ícones, estado em cookie lido no server, Ctrl/Cmd+B, Sheet abaixo de `lg` | `grep -rn 'collapsible="icon"'`; layout lê o cookie da sidebar | P1 | spa-app-shell |
 | Topbar na altura da logo com breadcrumb e ações; nada de menu no topo | `topbar.tsx`; revisão | P1 | spa-app-shell |
 | Toda página registra `PageBar` (último crumb = `<h1>`), sem `<h1>` solto — com teste | `page-bar.test.ts` / `auditPageBars` | P0 | spa-app-shell |
@@ -110,6 +112,7 @@ Prioridade: **P0** quebra produção, perde dado ou é recusado na loja · **P1*
 | Premissa | Detectar | P | Skill |
 |---|---|---|---|
 | Expo + expo-router, NativeWind com os tokens do brand, zustand + MMKV, SecureStore para segredo | `apps/mobile/package.json` | P1 | react-native-mobile-app |
+| Login com Google nativo (id_token para a API) + tela do código de MFA; aparelho confiável no SecureStore | `grep -rn "google-signin\|signInWithGoogleIdToken\|verifyMfaCode" apps/mobile/src` | P1 | react-native-mobile-app |
 | Dependências de bundle declaradas no app (pnpm estrito): `babel-preset-expo`, `react-native-css-interop` | `apps/mobile/package.json` | P0 | react-native-mobile-app |
 | CI roda typecheck, testes e um bundle de release | `grep -n "expo export" .github/workflows` | P1 | react-native-mobile-app |
 | Canal de push Android criado antes do prompt; token re-registrado; `DeviceNotRegistered` apaga | `grep -rn setNotificationChannelAsync apps/mobile` | P1 | react-native-mobile-app |
@@ -145,6 +148,12 @@ Prioridade: **P0** quebra produção, perde dado ou é recusado na loja · **P1*
 
 | Premissa | Detectar | P | Skill |
 |---|---|---|---|
+| Usuários do produto (app, m., mobile) e da equipe (CMS, admin) em populações separadas: tabelas (`User` × `StaffUser`), segredo JWT e `aud`, guards, matriz de permissões; admin não é papel do `User` | `grep -n "model StaffUser" packages/database/prisma`; `grep -rn "STAFF_JWT_SECRET" apps/*/src/config` | P0 | nestjs-api-baseline |
+| Teste prova que token do app é recusado no staff e vice-versa; mutation de staff sem `@StaffCan` reprova | `ls apps/*/src/auth/realm.spec.ts`; `grep -n StaffCan apps/*/src/permissions/permissions.spec.ts` | P0 | nestjs-api-baseline |
+| Login com Google verificado no servidor (PKCE S256 + state + nonce na web; id_token com audiência conferida no mobile), vínculo por `sub` e só com `email_verified` | `grep -rn "code_challenge\|verifyIdToken\|googleSub" apps/ packages/` | P0 | nestjs-api-baseline |
+| MFA por código de e-mail depois do Google: staff sempre; app em aparelho novo (ou sempre); código amarrado a challenge, 5 tentativas, teto por hora | `grep -rn "challengeHash\|APP_MFA" apps/*/src packages/database` | P0 | nestjs-api-baseline |
+| Staff só por convite (primeiro admin por allowlist), sessão curta, último admin protegido | `grep -rn "STAFF_BOOTSTRAP_EMAILS\|STAFF_NOT_INVITED" apps/*/src` | P1 | nestjs-api-baseline |
+| Google falso para dev/e2e, recusado em produção pelo env | `grep -rn "AUTH_GOOGLE_FAKE" apps/*/src/config` | P2 | nestjs-api-baseline |
 | Refresh token opaco, só hash no banco, rotação atômica e reuso revoga a família | `grep -rn "revokedAt\|familyId" apps/*/src/auth` | P0 | nestjs-api-baseline |
 | Códigos e tokens de uso único (login, verificação, reset) com hash, TTL e consumo atômico (`updateMany` condicional); reset não revela se o e-mail existe | `grep -rn "usedAt\|consumedAt" apps/*/src` | P0 | nestjs-api-baseline |
 | Redirect pós-login sanitizado (`safeNext`) e `Location` relativo em route handler | `grep -rn "safeNext\|next=" apps/*/` | P0 | nestjs-api-baseline |

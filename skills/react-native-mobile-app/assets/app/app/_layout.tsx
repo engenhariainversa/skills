@@ -39,6 +39,7 @@ function Navigator() {
 
   return (
     <>
+      {/* Ícones da barra pelo esquema EFETIVO (preferência salva; "sistema" resolvido pelo SO). */}
       <StatusBar style={scheme === 'dark' ? 'light' : 'dark'} />
       <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: 'transparent' } }} />
     </>

@@ -11,19 +11,25 @@ export interface CookieNames {
   rf: string;
 }
 
-/** `${prefix}_access`, `${prefix}_refresh`, `${prefix}_rf`. Um prefixo por app (cms, app) evita colisão no mesmo domínio. */
+/**
+ * `${prefix}_access`, `${prefix}_refresh`, `${prefix}_rf`. Um prefixo por app evita colisão no
+ * mesmo domínio. App do produto: `<app>`. CMS/admin: `<app>_staff` (outra população, outra sessão).
+ */
 export function cookieNames(prefix: string): CookieNames {
   return { access: `${prefix}_access`, refresh: `${prefix}_refresh`, rf: `${prefix}_rf` };
 }
 
-/** httpOnly, lax, secure em produção, path `/`, sem Domain (fica no host do app). */
-export function sessionCookieOptions(kind: 'access' | 'refresh') {
+/**
+ * httpOnly, lax, secure em produção, path `/`, sem Domain (fica no host do app).
+ * `ttl` sobrescreve o padrão: o app de staff (CMS/admin) usa os prazos curtos da população staff.
+ */
+export function sessionCookieOptions(kind: 'access' | 'refresh', ttl: { access?: number; refresh?: number } = {}) {
   return {
     httpOnly: true as const,
     sameSite: 'lax' as const,
     secure: process.env.NODE_ENV === 'production',
     path: '/',
-    maxAge: kind === 'access' ? ACCESS_TOKEN_TTL_SECONDS : REFRESH_TOKEN_TTL_SECONDS,
+    maxAge: kind === 'access' ? (ttl.access ?? ACCESS_TOKEN_TTL_SECONDS) : (ttl.refresh ?? REFRESH_TOKEN_TTL_SECONDS),
   };
 }
 
