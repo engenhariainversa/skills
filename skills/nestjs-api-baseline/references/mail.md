@@ -29,6 +29,7 @@ export function passwordResetEmail({ name, link }: { name: string; link: string 
 - Sempre texto puro junto (filtros de spam e leitores de tela).
 - Botão + "se o botão não funcionar, copie este endereço" com o link visível.
 - Rodapé diz quanto tempo o link vale e "se não foi você, ignore".
+- Código de MFA (`mfaCodeEmail`) tem texto diferente do código de login: diz que alguém acabou de entrar com a conta Google e que, se não foi a pessoa, ela não deve passar o código a ninguém.
 - Logo da marca: `cid:` anexado (skill `store-assets`), nunca imagem remota (bloqueada por padrão nos clientes).
 
 ## Mailpit no compose de dev

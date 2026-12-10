@@ -1,9 +1,14 @@
 // Models da base de segurança. Ajuste nomes e relações ao projeto; os índices e os campos de
 // estado (consumedAt, revokedAt, usedAt) são o que faz o consumo atômico funcionar.
 
+/// Usuário do PRODUTO (web, m., mobile). A equipe que opera o produto mora em `StaffUser`
+/// (staff.prisma): tabelas, sessões, cookies e permissões separados.
 model User {
   id              String    @id @default(uuid())
   email           String    @unique
+  name            String?
+  /// `sub` do Google: id estável da conta. E-mail pode mudar; isto não.
+  googleSub       String?   @unique
   emailVerifiedAt DateTime?
   isActive        Boolean   @default(true)
   createdAt       DateTime  @default(now())
@@ -11,20 +16,45 @@ model User {
   loginCodes     LoginCode[]
   refreshTokens  RefreshToken[]
   oneTimeTokens  OneTimeToken[]
+  trustedDevices TrustedDevice[]
 }
 
-/// Código de login por e-mail. Só o hash (sha256 + pepper).
+enum CodePurpose {
+  LOGIN /// "entrar com e-mail": o código é o login
+  MFA   /// segundo fator depois do Google: só vale com o challenge
+}
+
+/// Código de 6 dígitos por e-mail. Só o hash (sha256 + pepper).
 model LoginCode {
+  id            String      @id @default(uuid())
+  userId        String
+  user          User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  purpose       CodePurpose @default(LOGIN)
+  codeHash      String
+  /// MFA: sha256 do challenge que só quem passou no Google recebeu.
+  challengeHash String?     @unique
+  attempts      Int         @default(0)
+  expiresAt     DateTime
+  consumedAt    DateTime?
+  createdAt     DateTime    @default(now())
+
+  @@index([userId, purpose, consumedAt])
+  @@index([userId, createdAt])
+}
+
+/// Aparelho que já passou pelo MFA ("confiar neste aparelho", 30 dias). Só o hash do token.
+model TrustedDevice {
   id         String    @id @default(uuid())
   userId     String
   user       User      @relation(fields: [userId], references: [id], onDelete: Cascade)
-  codeHash   String
-  attempts   Int       @default(0)
+  tokenHash  String    @unique
+  label      String?
   expiresAt  DateTime
-  consumedAt DateTime?
+  lastUsedAt DateTime?
+  revokedAt  DateTime?
   createdAt  DateTime  @default(now())
 
-  @@index([userId, consumedAt])
+  @@index([userId])
 }
 
 /// Refresh token opaco. `familyId` agrupa as rotações de um login.

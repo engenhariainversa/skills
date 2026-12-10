@@ -1,119 +1,189 @@
 import { randomUUID } from 'node:crypto';
 import { Inject, Injectable } from '@nestjs/common';
-import { JwtService } from '@nestjs/jwt';
 import type { User } from '@repo/database';
 import { AppError } from '../common/errors';
+import { env } from '../config/env';
 import { MAILER, type Mailer } from '../mail/mailer';
-import { loginCodeEmail } from '../mail/templates';
 import { PrismaService } from '../prisma/prisma.service';
+import { CodeChallenges, type CodeStore } from './code-challenges';
+import { GOOGLE_OIDC, type GoogleOidc } from './google-oidc';
+import type { VerifiedIdentity } from './identity-verifier';
+import { REALMS, RealmTokens, type RealmJwtPayload } from './realm';
 import { RefreshTokensService } from './refresh-tokens.service';
-import {
-  ACCESS_TOKEN_TTL_SECONDS,
-  CODE_MAX_ATTEMPTS,
-  CODE_TTL_SECONDS,
-  REFRESH_TOKEN_TTL_SECONDS,
-  RESEND_COOLDOWN_SECONDS,
-  addSeconds,
-  generateCode,
-  generateOpaqueToken,
-  hashCode,
-  hashToken,
-  hashesMatch,
-} from './tokens';
+import { RESEND_COOLDOWN_SECONDS, TRUSTED_DEVICE_TTL_SECONDS, addSeconds, generateOpaqueToken, hashToken } from './tokens';
 
-export type AccessTokenPayload = { sub: string; email: string; kind: 'session' };
-export type SessionTokens = { accessToken: string; refreshToken: string };
+export type SessionTokens = { accessToken: string; refreshToken: string; trustedDeviceToken?: string | null };
+
+export type MfaChallenge = { challengeToken: string; emailHint: string; resendAvailableInSeconds: number };
+
+/** Resultado do primeiro fator: sessão pronta, ou um segundo fator a cumprir. */
+export type LoginResult = { session: SessionTokens; mfa: null } | { session: null; mfa: MfaChallenge };
+
+export type GoogleWebLogin = { code: string; codeVerifier: string; redirectUri: string; nonce: string };
+export type LoginContext = { device: string | null; deviceToken: string | null };
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-const CODE_RE = /^\d{6}$/;
 
-function normalizeEmail(raw: string): string {
+export function normalizeEmail(raw: string): string {
   const email = raw.trim().toLowerCase();
   if (email.length > 254 || !EMAIL_RE.test(email)) throw new AppError('INVALID_EMAIL');
   return email;
 }
 
+/** `ana@example.com` → `a••@example.com`: a tela do código mostra para onde foi, sem expor o e-mail. */
+export function maskEmail(email: string): string {
+  const [local = '', domain = ''] = email.split('@');
+  return `${local.slice(0, 1)}••@${domain}`;
+}
+
 /**
- * Login sem senha por código de e-mail + sessão com refresh token opaco e rotativo.
+ * Autenticação da população `app` (web, m., mobile). A de staff mora em `staff-auth/` e não
+ * divide tabela, segredo nem cookie com esta.
  *
- * Código: 6 dígitos, guardado como sha256(código + pepper), TTL de 10 min, 5 tentativas e
- * bloqueio, reenvio só depois de 60 s, consumo atômico (updateMany com `consumedAt: null`).
- * Refresh: 32 bytes aleatórios, só o hash no banco, rotação a cada uso, família por login.
- * Token já rotacionado que aparece de novo = roubo: a família inteira cai.
+ * Fatores:
+ * - Google (OIDC verificado no servidor) é o login principal. Depois dele vem o código por e-mail
+ *   (MFA) conforme `APP_MFA`: `new-device` (padrão: aparelho sem `trustedDevice` válido), `always`
+ *   ou `off`.
+ * - "Entrar com e-mail" (só o código) existe para quem não tem Google, enquanto `APP_EMAIL_LOGIN`
+ *   estiver ligado. O código prova a posse do e-mail; é um fator só. Produto que exige dois
+ *   fatores para todo mundo desliga `APP_EMAIL_LOGIN`.
+ *
+ * Sessão: access JWT curto (`aud: app`, `kind: session`) + refresh opaco rotativo por família.
  */
 @Injectable()
 export class AuthService {
+  private readonly codes: CodeChallenges;
+
   constructor(
     private readonly prisma: PrismaService,
     private readonly refreshTokens: RefreshTokensService,
-    private readonly jwt: JwtService,
-    @Inject(MAILER) private readonly mailer: Mailer,
-  ) {}
+    private readonly tokens: RealmTokens,
+    @Inject(MAILER) mailer: Mailer,
+    @Inject(GOOGLE_OIDC) private readonly google: GoogleOidc,
+  ) {
+    this.codes = new CodeChallenges(prisma.loginCode as unknown as CodeStore, mailer);
+  }
+
+  // ── Google ────────────────────────────────────────────────────────────────
+
+  async signInWithGoogle(input: GoogleWebLogin, ctx: LoginContext): Promise<LoginResult> {
+    return this.afterGoogle(await this.google.exchangeCode(input), ctx);
+  }
+
+  /** Mobile nativo: o SDK do Google entregou o id_token ao app. */
+  async signInWithGoogleIdToken(idToken: string, nonce: string | null, ctx: LoginContext): Promise<LoginResult> {
+    return this.afterGoogle(await this.google.verifyIdToken({ idToken, nonce }), ctx);
+  }
+
+  private async afterGoogle(identity: VerifiedIdentity, ctx: LoginContext): Promise<LoginResult> {
+    const user = await this.linkGoogle(identity);
+    if (!user.isActive) throw new AppError('UNAUTHENTICATED');
+    if (await this.mfaRequired(user, ctx.deviceToken)) {
+      const { challengeToken } = await this.codes.issue(user, 'MFA');
+      return {
+        session: null,
+        mfa: { challengeToken: challengeToken!, emailHint: maskEmail(user.email), resendAvailableInSeconds: RESEND_COOLDOWN_SECONDS },
+      };
+    }
+    return { session: await this.issueSession(user, ctx.device), mfa: null };
+  }
+
+  /**
+   * Vínculo por `googleSub` (id estável). Na falta dele, por e-mail, só com `email_verified`.
+   * E-mail já vinculado a OUTRO `googleSub` é conflito, nunca troca silenciosa de dono.
+   */
+  private async linkGoogle(identity: VerifiedIdentity): Promise<User> {
+    const bySub = await this.prisma.user.findUnique({ where: { googleSub: identity.subject } });
+    if (bySub) return bySub;
+
+    if (!identity.email || !identity.emailVerified) throw new AppError('OAUTH_EMAIL_UNVERIFIED');
+    const email = normalizeEmail(identity.email);
+    const byEmail = await this.prisma.user.findUnique({ where: { email } });
+    if (byEmail) {
+      if (byEmail.googleSub && byEmail.googleSub !== identity.subject) throw new AppError('OAUTH_ACCOUNT_CONFLICT');
+      return this.prisma.user.update({
+        where: { id: byEmail.id },
+        data: { googleSub: identity.subject, emailVerifiedAt: byEmail.emailVerifiedAt ?? new Date() },
+      });
+    }
+    return this.prisma.user.create({
+      data: { email, googleSub: identity.subject, name: identity.name, emailVerifiedAt: new Date() },
+    });
+  }
+
+  private async mfaRequired(user: User, deviceToken: string | null): Promise<boolean> {
+    if (env.APP_MFA === 'off') return false;
+    if (env.APP_MFA === 'always' || !deviceToken) return true;
+    const device = await this.prisma.trustedDevice.findUnique({ where: { tokenHash: hashToken(deviceToken) } });
+    const valid = !!device && device.userId === user.id && !device.revokedAt && device.expiresAt.getTime() > Date.now();
+    if (valid) await this.prisma.trustedDevice.update({ where: { id: device.id }, data: { lastUsedAt: new Date() } });
+    return !valid;
+  }
+
+  // ── Segundo fator ─────────────────────────────────────────────────────────
+
+  async verifyMfaCode(challengeToken: string, code: string, trustDevice: boolean, device: string | null): Promise<SessionTokens> {
+    const userId = await this.codes.verifyMfa(challengeToken, code);
+    const user = await this.prisma.user.findUnique({ where: { id: userId } });
+    if (!user || !user.isActive) throw new AppError('UNAUTHENTICATED');
+    const session = await this.issueSession(user, device);
+    if (!trustDevice || env.APP_MFA !== 'new-device') return session;
+
+    const trustedDeviceToken = generateOpaqueToken();
+    await this.prisma.trustedDevice.create({
+      data: {
+        userId: user.id,
+        tokenHash: hashToken(trustedDeviceToken),
+        label: device,
+        expiresAt: addSeconds(new Date(), TRUSTED_DEVICE_TTL_SECONDS),
+      },
+    });
+    return { ...session, trustedDeviceToken };
+  }
+
+  async resendMfaCode(challengeToken: string): Promise<MfaChallenge> {
+    const userId = await this.codes.userOfChallenge(challengeToken);
+    const user = userId ? await this.prisma.user.findUnique({ where: { id: userId } }) : null;
+    if (!user || !user.isActive) throw new AppError('CODE_EXPIRED');
+    const issued = await this.codes.issue(user, 'MFA');
+    return { challengeToken: issued.challengeToken!, emailHint: maskEmail(user.email), resendAvailableInSeconds: RESEND_COOLDOWN_SECONDS };
+  }
+
+  /** "Esquecer este aparelho" e troca de e-mail: o próximo Google pede o código de novo. */
+  async revokeTrustedDevices(userId: string): Promise<number> {
+    const { count } = await this.prisma.trustedDevice.updateMany({
+      where: { userId, revokedAt: null },
+      data: { revokedAt: new Date() },
+    });
+    return count;
+  }
+
+  // ── Entrar com e-mail (só código) ─────────────────────────────────────────
 
   async requestLoginCode(rawEmail: string): Promise<{ resendAvailableInSeconds: number }> {
+    if (!env.APP_EMAIL_LOGIN) throw new AppError('FORBIDDEN');
     const email = normalizeEmail(rawEmail);
+    // Login e cadastro são o mesmo fluxo: o código prova o e-mail.
     const user = await this.prisma.user.upsert({ where: { email }, update: {}, create: { email } });
-    const now = new Date();
-
-    const latest = await this.prisma.loginCode.findFirst({
-      where: { userId: user.id, consumedAt: null },
-      orderBy: { createdAt: 'desc' },
-    });
-    if (latest) {
-      const elapsed = (now.getTime() - latest.createdAt.getTime()) / 1000;
-      if (elapsed < RESEND_COOLDOWN_SECONDS) {
-        throw new AppError('CODE_COOLDOWN', { retryInSeconds: Math.ceil(RESEND_COOLDOWN_SECONDS - elapsed) });
-      }
-    }
-
-    // Um código ativo por vez: o novo invalida os anteriores.
-    await this.prisma.loginCode.updateMany({
-      where: { userId: user.id, consumedAt: null },
-      data: { consumedAt: now },
-    });
-    const code = generateCode();
-    await this.prisma.loginCode.create({
-      data: { userId: user.id, codeHash: hashCode(code), expiresAt: addSeconds(now, CODE_TTL_SECONDS) },
-    });
-    await this.mailer.send({ to: email, ...loginCodeEmail({ code, minutes: CODE_TTL_SECONDS / 60 }) });
+    // Conta suspensa: nada sai e a resposta é a mesma.
+    if (user.isActive) await this.codes.issue(user, 'LOGIN');
     return { resendAvailableInSeconds: RESEND_COOLDOWN_SECONDS };
   }
 
-  async verifyLoginCode(rawEmail: string, rawCode: string, device: string | null = null): Promise<SessionTokens> {
-    const email = normalizeEmail(rawEmail);
-    const code = rawCode.trim();
-    if (!CODE_RE.test(code)) throw new AppError('INVALID_CODE');
-
-    const now = new Date();
-    const user = await this.prisma.user.findUnique({ where: { email } });
+  async verifyLoginCode(rawEmail: string, code: string, device: string | null = null): Promise<SessionTokens> {
+    if (!env.APP_EMAIL_LOGIN) throw new AppError('FORBIDDEN');
+    const user = await this.prisma.user.findUnique({ where: { email: normalizeEmail(rawEmail) } });
     // E-mail desconhecido responde igual a "sem código ativo": nada vaza sobre quem tem conta.
-    if (!user) throw new AppError('CODE_EXPIRED');
-
-    const loginCode = await this.prisma.loginCode.findFirst({
-      where: { userId: user.id, consumedAt: null },
-      orderBy: { createdAt: 'desc' },
-    });
-    if (!loginCode || loginCode.expiresAt.getTime() <= now.getTime()) throw new AppError('CODE_EXPIRED');
-    if (loginCode.attempts >= CODE_MAX_ATTEMPTS) throw new AppError('CODE_LOCKED');
-
-    if (!hashesMatch(loginCode.codeHash, hashCode(code))) {
-      await this.prisma.loginCode.update({ where: { id: loginCode.id }, data: { attempts: { increment: 1 } } });
-      throw new AppError('CODE_INVALID', { attemptsLeft: CODE_MAX_ATTEMPTS - loginCode.attempts - 1 });
-    }
-
-    // Consumo atômico: duas verificações em corrida com o mesmo código, só uma passa.
-    const consumed = await this.prisma.loginCode.updateMany({
-      where: { id: loginCode.id, consumedAt: null },
-      data: { consumedAt: now },
-    });
-    if (consumed.count === 0) throw new AppError('CODE_EXPIRED');
-
+    if (!user || !user.isActive) throw new AppError('CODE_EXPIRED');
+    await this.codes.verifyLogin(user.id, code);
     const verified = await this.prisma.user.update({
       where: { id: user.id },
-      data: { emailVerifiedAt: user.emailVerifiedAt ?? now },
+      data: { emailVerifiedAt: user.emailVerifiedAt ?? new Date() },
     });
     return this.issueSession(verified, device);
   }
+
+  // ── Sessão ────────────────────────────────────────────────────────────────
 
   async refreshSession(rawToken: string, device: string | null = null): Promise<SessionTokens> {
     const stored = await this.refreshTokens.findByHash(hashToken(rawToken));
@@ -145,31 +215,20 @@ export class AuthService {
     return true;
   }
 
-  /**
-   * Valida um access token. O `kind` decide a porta: todo JWT da API divide o segredo, então
-   * só `kind: 'session'` abre esta. Ticket de tempo real e outros tipos são recusados aqui.
-   */
-  async verifyAccessToken(token: string): Promise<AccessTokenPayload> {
-    let payload: Partial<AccessTokenPayload>;
-    try {
-      payload = await this.jwt.verifyAsync<Partial<AccessTokenPayload>>(token);
-    } catch {
-      throw new AppError('UNAUTHENTICATED');
-    }
-    if (payload.kind !== 'session' || !payload.sub) throw new AppError('UNAUTHENTICATED');
-    return { sub: payload.sub, email: payload.email ?? '', kind: 'session' };
+  /** Só aceita access token do app (`aud: app`, `kind: session`, segredo do app). */
+  verifyAccessToken(token: string): Promise<RealmJwtPayload> {
+    return this.tokens.verify('app', 'session', token);
   }
 
   private async issueSession(user: User, device: string | null, familyId: string = randomUUID()): Promise<SessionTokens> {
-    const payload: AccessTokenPayload = { sub: user.id, email: user.email, kind: 'session' };
-    const accessToken = await this.jwt.signAsync(payload, { expiresIn: ACCESS_TOKEN_TTL_SECONDS });
+    const accessToken = await this.tokens.sign('app', 'session', user);
     const refreshToken = generateOpaqueToken();
     await this.refreshTokens.create({
       userId: user.id,
       tokenHash: hashToken(refreshToken),
       familyId,
       device,
-      expiresAt: addSeconds(new Date(), REFRESH_TOKEN_TTL_SECONDS),
+      expiresAt: addSeconds(new Date(), REALMS.app.refreshTtlSeconds),
     });
     return { accessToken, refreshToken };
   }

@@ -11,9 +11,10 @@ function requestOf(context: ExecutionContext): { headers: Record<string, string 
 }
 
 /**
- * Guard único para REST e GraphQL. Confere o Bearer pelo `AuthService.verifyAccessToken`, que
- * exige `kind: 'session'` (ticket de tempo real e outros tipos não abrem esta porta).
- * Substitui o `AuthGuard('jwt')` do passport quando o JWT ganha `kind`.
+ * Guard do app (população `app`) para REST e GraphQL. Confere o Bearer pelo
+ * `AuthService.verifyAccessToken`: segredo do app, `aud: app` e `kind: 'session'`. Token de staff,
+ * desafio de MFA e ticket de tempo real não abrem esta porta. O de staff é o `StaffGuard`.
+ * Substitui o `AuthGuard('jwt')` do passport quando o JWT ganha `kind` e `aud`.
  */
 @Injectable()
 export class SessionGuard implements CanActivate {

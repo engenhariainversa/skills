@@ -35,9 +35,9 @@ e escreve um import que não resolve (`import { cn } from "cn"`, ou para um cami
 
 4. **Tema sem `next-themes`.** O `sonner.tsx` do shadcn importa `useTheme` de `next-themes`. Troque por leitura do atributo:
    ```tsx
-   const theme = typeof document === 'undefined' ? 'system' : (document.documentElement.dataset.theme ?? 'system');
+   const theme = typeof document === 'undefined' ? 'dark' : parseTheme(document.documentElement.dataset.theme);
    ```
-   Ou passe `theme` por prop a partir do layout. `next-themes` não entra: o tema vem do cookie lido no servidor.
+   (`parseTheme` de `@repo/ui/lib/theme`: sem atributo vale o padrão, escuro.) Ou passe `theme` por prop a partir do layout. `next-themes` não entra: o tema vem do cookie lido no servidor.
 
 5. **Controle nativo não.** Nada de `<select>`, `<input type="date">`, `window.confirm`/`alert`. Use `Select`, `DatePicker` (Calendar + Popover), `AlertDialog`. Nativo some do tema, muda de cara por navegador e não segue o teclado do resto.
 

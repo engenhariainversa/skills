@@ -10,7 +10,8 @@ Exports sugeridos no `package.json`:
   "exports": {
     ".": "./src/index.ts",
     "./cookies": "./src/cookies.ts",
-    "./redirect": "./src/redirect.ts"
+    "./redirect": "./src/redirect.ts",
+    "./oauth": "./src/oauth.ts"
   }
 }
 ```
@@ -85,6 +86,88 @@ if (!token) redirect('/entrar');
 
 No login (server action que chama `verifyLoginCode`): `session.setSessionCookies(tokens)` e `redirect(safeNext(next, '/'))`.
 
+## Login com Google + código (MFA)
+
+Rotas do app (as mesmas no CMS/admin, com o prefixo e as mutations `staff*`):
+
+```ts
+// apps/<app>/app/auth/google/route.ts
+import { startGoogleLogin } from '@repo/session/oauth';
+export const GET = (req: NextRequest) =>
+  startGoogleLogin(req, {
+    cookiePrefix: '<app>',
+    clientId: process.env.GOOGLE_CLIENT_ID!,
+    redirectUri: `${process.env.APP_URL}/auth/google/callback`,
+    defaultNext: '/',
+    authorizeUrl: process.env.AUTH_GOOGLE_FAKE === '1' ? `${process.env.API_URL}/auth/google/fake` : undefined,
+  });
+```
+
+```ts
+// apps/<app>/app/auth/google/callback/route.ts
+import { readGoogleCallback, readTrustedDevice, redirectToPath, setMfaChallenge } from '@repo/session';
+import { session, signInWithGoogle } from '@/lib/session';
+
+export async function GET(req: NextRequest) {
+  const cb = await readGoogleCallback(req, '<app>');
+  if (!cb.ok) return redirectToPath(`/entrar?error=${cb.error}`);
+  let result;
+  try {
+    result = await signInWithGoogle({
+      code: cb.code, codeVerifier: cb.codeVerifier, nonce: cb.nonce,
+      redirectUri: `${process.env.APP_URL}/auth/google/callback`,
+      deviceToken: await readTrustedDevice('<app>'),
+    });
+  } catch (err) {
+    return redirectToPath(`/entrar?error=${codeOf(err)}`); // OAUTH_ACCOUNT_CONFLICT, STAFF_NOT_INVITED...
+  }
+  if (result.mfa) {
+    await setMfaChallenge('<app>', result.mfa.challengeToken, cb.next);
+    return redirectToPath(`/entrar/codigo?para=${encodeURIComponent(result.mfa.emailHint)}`);
+  }
+  await session.setSessionCookies(result.session);
+  return redirectToPath(cb.next);
+}
+```
+
+```ts
+// apps/<app>/app/entrar/codigo/actions.ts
+'use server';
+export async function verifyCode(_: State, form: FormData): Promise<State> {
+  const pending = await readMfaChallenge('<app>');
+  if (!pending) redirect('/entrar?error=CODE_EXPIRED');
+  const tokens = await verifyMfaCode(pending.challengeToken, String(form.get('code')), form.get('trust') === 'on');
+  // erro → { error: código } e a tela mostra attemptsLeft / CODE_LOCKED
+  await session.setSessionCookies(tokens);
+  if (tokens.trustedDeviceToken) await setTrustedDevice('<app>', tokens.trustedDeviceToken);
+  await clearMfaChallenge('<app>');
+  redirect(safeNext(pending.next, '/'));
+}
+```
+
+- O challenge vai num cookie HttpOnly (`<prefixo>_mfa`, 10 min), nunca na URL. A tela mostra só o `emailHint` (`a••@dominio`).
+- "Reenviar código" chama `resendMfaCode(challenge)` e regrava o cookie com o challenge novo.
+- O cookie `<prefixo>_device` sobrevive ao logout de propósito (é o aparelho, não a sessão). "Esquecer este aparelho" no perfil apaga o cookie e chama `revokeTrustedDevices`.
+- Tela de login do app: botão "Continuar com Google" (`<a href="/auth/google?next=...">`, nunca `next/link`: é rota de servidor) e, com `APP_EMAIL_LOGIN`, "Entrar com e-mail". Tela do staff: só o Google.
+
+## App de staff (CMS/admin): outra população, outra sessão
+
+```ts
+// apps/cms/lib/session.ts
+export const session = createSession({
+  cookiePrefix: '<app>_staff',
+  ttl: { access: 10 * 60, refresh: 12 * 60 * 60 },   // = REALMS.staff na API
+  loginPath: '/entrar',
+  defaultNext: '/',
+  rotate: async (t) => (await call('mutation ($t: String!) { staffRefreshSession(refreshToken: $t) { accessToken refreshToken } }', { t })).staffRefreshSession,
+  loadUser: async (token) => (await call('{ staffMe { id email role permissions } }', {}, token)).staffMe,
+});
+```
+
+- Mutations e queries `staff*` só; o CMS nunca chama `me`, `refreshSession` ou `verifyLoginCode` do app.
+- CMS e app em hosts diferentes (`cms.<dominio>`, `app.<dominio>`), cookies sem `Domain`: nem o navegador manda um para o outro. Mesmo host (rotas `/admin`)? O prefixo diferente evita colisão, e o segredo separado na API garante que um cookie copiado de um lado não abre o outro.
+- `loadUser` devolve `null` para membro desativado (o `StaffGuard` relê o banco) e a página manda para `/sem-acesso`.
+
 ## Single-flight (`refresh.ts`)
 
 Um `Map<refreshToken, Promise>` por processo. Duas requisições com o mesmo token (duas abas, prefetch + navegação, layout + página) dividem uma chamada. O resultado fica 30 s para quem chegar atrasado com o token velho. Falha é esquecida na hora.
@@ -115,7 +198,7 @@ Server component e server action falam com a API de um IP só (o do container). 
 
 ## Cookies
 
-`<prefixo>_access` e `<prefixo>_refresh`: `HttpOnly`, `SameSite=Lax`, `Secure` em produção, `Path=/`, sem `Domain`. `maxAge` = TTL do token na API. Um prefixo por app: dois apps no mesmo domínio não pisam um no outro.
+`<prefixo>_access` e `<prefixo>_refresh`: `HttpOnly`, `SameSite=Lax`, `Secure` em produção, `Path=/`, sem `Domain`. `maxAge` = TTL do token na API (`ttl` no `createSession`). Um prefixo por app: dois apps no mesmo domínio não pisam um no outro. Além deles: `<prefixo>_oauth` (state/PKCE/nonce, path `/auth/google`, 10 min), `<prefixo>_mfa` (challenge, 10 min) e, só no app, `<prefixo>_device` (aparelho confiável, 30 dias).
 
 ## Middleware
 

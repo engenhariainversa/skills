@@ -6,8 +6,11 @@ export const CODE_LENGTH = 6;
 export const CODE_TTL_SECONDS = 10 * 60;
 export const CODE_MAX_ATTEMPTS = 5;
 export const RESEND_COOLDOWN_SECONDS = 60;
-export const ACCESS_TOKEN_TTL_SECONDS = 15 * 60;
-export const REFRESH_TOKEN_TTL_SECONDS = 30 * 24 * 60 * 60;
+/** Teto de códigos por conta por hora (login + MFA): segura a força bruta que troca de código. */
+export const CODES_PER_HOUR = 5;
+/** Aparelho confiável do app: depois de um MFA, o Google sozinho basta neste aparelho por 30 dias. */
+export const TRUSTED_DEVICE_TTL_SECONDS = 30 * 24 * 60 * 60;
+// Prazos de access e refresh moram em `realm.ts`, por população.
 
 export const sha256 = (input: string): string => createHash('sha256').update(input).digest('hex');
 
