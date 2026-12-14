@@ -208,7 +208,18 @@ export function Catalog({ role }: { role: string | null }) {
         </ul>
       </aside>
       <div className="min-w-0 flex-1">
-        <div className="flex h-14 items-center border-b px-6 text-sm font-semibold">Catálogo</div>
+        {/* Navbar no padrão do shell: título + descrição à esquerda, ação primária à direita; o conteúdo não tem título. */}
+        <div className="flex h-14 items-center justify-between gap-2 border-b px-6">
+          <div className="flex min-w-0 flex-col justify-center">
+            <span className="truncate text-base leading-tight font-semibold">Catálogo</span>
+            <span className="hidden truncate text-xs leading-tight text-muted-foreground md:block">
+              Componentes do @repo/ui nos estados que importam.
+            </span>
+          </div>
+          <Button size="sm">
+            <Plus aria-hidden="true" /> Novo item
+          </Button>
+        </div>
         <div className="p-6">
           <Components />
         </div>

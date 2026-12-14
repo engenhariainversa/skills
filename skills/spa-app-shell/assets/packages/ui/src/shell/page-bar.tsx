@@ -1,5 +1,6 @@
 'use client';
 
+import { ArrowLeft } from 'lucide-react';
 import Link from 'next/link';
 import {
   Fragment,
@@ -19,8 +20,9 @@ import {
   BreadcrumbList,
   BreadcrumbSeparator,
 } from '@repo/ui/components/breadcrumb';
+import { formatDocumentTitle, type PageHeader } from './page-header';
 
-export type Crumb = { label: string; href?: string };
+export type { Crumb, PageHeader } from './page-header';
 
 type Slots = { crumbs: HTMLElement | null; actions: HTMLElement | null };
 interface PageBarContextValue extends Slots {
@@ -28,6 +30,8 @@ interface PageBarContextValue extends Slots {
   /** Quantas `<PageBar>` estão montadas (0 = topbar mostra a seção do nav). */
   bars: number;
   register: () => () => void;
+  /** Template do `document.title` (`'%s · <Nome do App>'`), o mesmo da `metadata` do layout. */
+  titleTemplate: string;
 }
 
 const PageBarContext = createContext<PageBarContextValue | null>(null);
@@ -37,7 +41,7 @@ export function usePageBarSlots(): PageBarContextValue | null {
 }
 
 /** Mora no shell: guarda os dois "buracos" da topbar para as páginas preencherem. */
-export function PageBarProvider({ children }: { children: ReactNode }) {
+export function PageBarProvider({ titleTemplate = '%s', children }: { titleTemplate?: string; children: ReactNode }) {
   const [slots, setSlots] = useState<Slots>({ crumbs: null, actions: null });
   const [bars, setBars] = useState(0);
   const setSlot = useCallback(
@@ -48,42 +52,71 @@ export function PageBarProvider({ children }: { children: ReactNode }) {
     setBars((n) => n + 1);
     return () => setBars((n) => n - 1);
   }, []);
-  const value = useMemo(() => ({ ...slots, setSlot, bars, register }), [slots, setSlot, bars, register]);
+  const value = useMemo(
+    () => ({ ...slots, setSlot, bars, register, titleTemplate }),
+    [slots, setSlot, bars, register, titleTemplate],
+  );
   return <PageBarContext.Provider value={value}>{children}</PageBarContext.Provider>;
 }
 
 /**
- * Como uma página diz onde está e o que dá para fazer nela:
+ * O cabeçalho da página, declarado num lugar só e mostrado na navbar (topbar):
  *
- *   <PageBar crumbs={[{ label: 'Clientes', href: '/clientes' }, { label: cliente.nome }]}>
- *     <Button>Nova cobrança</Button>
+ *   <PageBar title="Usuários" description="Contas da plataforma: ative, desative, ajuste papéis.">
+ *     <Button variant="outline">Exportar</Button>
+ *     <Button>Novo usuário</Button>
  *   </PageBar>
  *
- * O último crumb é o título da página e sai como o ÚNICO `<h1>` da tela. Os filhos são as ações e
- * vão para a direita da topbar por portal: continuam com o estado e os handlers da página. A
- * página não repete título no corpo nem põe botão primário solto no conteúdo.
+ *   <PageBar title={usuario.nome} parents={[{ label: 'Usuários', href: '/usuarios' }]}>…</PageBar>
+ *
+ * - Esquerda da navbar: trilha curta dos `parents` ("Usuários / Maria Silva") e o `title`, que sai
+ *   como o ÚNICO `<h1>` da tela; a `description` vem embaixo, menor e em cor secundária. Abaixo de
+ *   `md` a descrição some (fica como tooltip do título); abaixo de `sm` a trilha vira um botão voltar.
+ * - Direita da navbar: os filhos (as ações), por portal; continuam com o estado e os handlers da página.
+ * - `document.title`: o mesmo título pelo `titleTemplate` do shell. No Next, exporte também
+ *   `metadata = pageMetadata(header)` na página para o HTML do servidor já sair com ele.
+ *
+ * É a forma declarativa do `usePageHeader({ title, description, actions })`: componente, e não hook,
+ * porque a página do App Router é de servidor (hook não roda lá) e as ações precisam do portal.
+ * O conteúdo da página começa direto no que interessa (filtros, tabela, formulário): sem `<h1>`,
+ * sem título repetido, sem botão primário solto.
  *
  * Sem provider (teste de componente, página fora do shell) renderiza no lugar.
  */
 export function PageBar({
-  crumbs,
+  title,
+  description,
+  parents = [],
   breadcrumbLabel = 'Trilha de navegação',
+  backLabel = 'Voltar',
   children,
-}: {
-  crumbs: Crumb[];
+}: PageHeader & {
   breadcrumbLabel?: string;
+  backLabel?: string;
   children?: ReactNode;
 }) {
   const ctx = usePageBarSlots();
   const register = ctx?.register;
+  const titleTemplate = ctx?.titleTemplate;
   useEffect(() => register?.(), [register]);
+  useEffect(() => {
+    if (titleTemplate) document.title = formatDocumentTitle(title, titleTemplate);
+  }, [title, titleTemplate]);
 
-  const parents = crumbs.slice(0, -1);
-  const current = crumbs[crumbs.length - 1];
-  const trail = (
+  const back = [...parents].reverse().find((c) => c.href);
+  const heading = (
     <>
+      {back?.href && (
+        <Link
+          href={back.href}
+          aria-label={`${backLabel}: ${back.label}`}
+          className="-ml-1 inline-flex size-9 shrink-0 items-center justify-center rounded-md hover:bg-muted sm:hidden"
+        >
+          <ArrowLeft aria-hidden="true" className="size-4" />
+        </Link>
+      )}
       {parents.length > 0 && (
-        <Breadcrumb aria-label={breadcrumbLabel} className="hidden min-w-0 sm:block">
+        <Breadcrumb aria-label={breadcrumbLabel} className="hidden min-w-0 shrink sm:block">
           <BreadcrumbList className="flex-nowrap">
             {parents.map((c, i) => (
               <Fragment key={`${c.label}-${i}`}>
@@ -104,21 +137,26 @@ export function PageBar({
           </BreadcrumbList>
         </Breadcrumb>
       )}
-      {current && <h1 className="min-w-0 truncate text-base font-semibold">{current.label}</h1>}
+      <div className="flex min-w-0 flex-col justify-center" title={description}>
+        <h1 className="truncate text-base leading-tight font-semibold">{title}</h1>
+        {description && (
+          <p className="hidden truncate text-xs leading-tight text-muted-foreground md:block">{description}</p>
+        )}
+      </div>
     </>
   );
 
   if (!ctx) {
     return (
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="flex min-w-0 items-center gap-2">{trail}</div>
+        <div className="flex min-w-0 items-center gap-2">{heading}</div>
         {children && <div className="flex flex-wrap items-center gap-2">{children}</div>}
       </div>
     );
   }
   return (
     <>
-      {ctx.crumbs && createPortal(trail, ctx.crumbs)}
+      {ctx.crumbs && createPortal(heading, ctx.crumbs)}
       {children && <PageActions>{children}</PageActions>}
     </>
   );

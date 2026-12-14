@@ -11,6 +11,8 @@ export interface AppShellProps {
   nav: NavGroup[];
   homeHref: string;
   appName: string;
+  /** Template do `document.title`, o mesmo da `metadata.title.template` do layout. Padrão: `%s · appName`. */
+  titleTemplate?: string;
   logo: ReactNode;
   user: ShellUser;
   /** Lido do cookie do shadcn no layout (servidor): primeira pintura já com a largura certa. */
@@ -28,11 +30,11 @@ export interface AppShellProps {
 }
 
 /**
- * O shell de todo painel (app, CMS, admin): sidebar recolhível à esquerda, topbar sticky com
- * breadcrumb e ações, conteúdo em 100% da largura. Componente de SERVIDOR: converte os ícones do
+ * O shell de todo painel (app, CMS, admin): sidebar recolhível à esquerda, topbar (navbar) sticky
+ * com título, descrição e ações da página, conteúdo em 100% da largura. Componente de SERVIDOR: converte os ícones do
  * nav em elementos aqui, porque componente (função) não atravessa para o cliente como prop.
  */
-export function AppShell({ nav, sidebarDefaultOpen, labels, children, ...rest }: AppShellProps) {
+export function AppShell({ nav, sidebarDefaultOpen, labels, titleTemplate, children, ...rest }: AppShellProps) {
   const clientNav: ClientNavGroup[] = nav.map((g) => ({
     label: g.label,
     items: g.items.map(({ icon: Icon, ...item }) => ({ ...item, icon: <Icon aria-hidden="true" /> })),
@@ -43,7 +45,7 @@ export function AppShell({ nav, sidebarDefaultOpen, labels, children, ...rest }:
   return (
     <SidebarProvider defaultOpen={sidebarDefaultOpen}>
       <AppSidebar nav={clientNav} labels={shellLabels} {...rest} />
-      <PageBarProvider>
+      <PageBarProvider titleTemplate={titleTemplate ?? `%s · ${rest.appName}`}>
         {/* SidebarInset é o <main>. `min-w-0` deixa o conteúdo encolher ao lado da sidebar em vez de
             empurrar a margem direita para fora da tela. Sem max-w: painel usa a largura toda. */}
         <SidebarInset className="w-full min-w-0">

@@ -9,6 +9,7 @@
     "./shell/nav": "./src/shell/nav.ts",
     "./shell/sidebar-state": "./src/shell/sidebar-state.ts",
     "./shell/page-bar-audit": "./src/shell/page-bar-audit.ts",
+    "./shell/page-header": "./src/shell/page-header.ts",
     "./hooks/*": "./src/hooks/*.ts",
     "./lib/*": "./src/lib/*.ts",
     "./fonts": "./src/fonts.ts",

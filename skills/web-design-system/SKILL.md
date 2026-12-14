@@ -62,7 +62,7 @@ Copie `assets/app/app/` para `apps/<app>/app/` (mescle com o que existir):
 
 ### 4. Catálogo `/dev/components`
 
-`assets/app/app/dev/components/`: todo componente nos estados que importam, escuro e claro lado a lado. `?theme=light` (ou `dark`) mostra um tema só (screenshot, revisão de contraste), `?theme=system` confere a media query; `?role=<papel>` embrulha o catálogo na moldura do painel com o nav daquele papel. `notFound()` em produção. Sem backend, sem Storybook: a rota usa o mesmo CSS, fontes e providers do app, e não é um segundo build para manter.
+`assets/app/app/dev/components/`: todo componente nos estados que importam, escuro e claro lado a lado. `?theme=light` (ou `dark`) mostra um tema só (screenshot, revisão de contraste), `?theme=system` confere a media query; `?role=<papel>` embrulha o catálogo na moldura do painel com o nav daquele papel e a navbar no padrão (título, descrição, ação primária à direita). `notFound()` em produção. Sem backend, sem Storybook: a rota usa o mesmo CSS, fontes e providers do app, e não é um segundo build para manter.
 
 ### 5. Teste de cor solta
 
@@ -77,7 +77,8 @@ Modelo em `references/brand-guide.md`: conceito, logo, tabela de tokens, regras 
 - **Sem cara de site feito por IA**: nada de badge/pílula genérica em cima de título, gradiente de fundo, emoji em botão, cards idênticos em grade de três, ícone dentro de círculo colorido.
 - **Cor de destaque só em ação** (botão primário, link, item ativo, foco). **Vermelho só em erro** e destruição.
 - **Sem sombra**: profundidade por borda fina (`border`) e `surface-raised`.
-- **Um primário por tela**; o resto é `outline`/`ghost`.
+- **Um primário por tela**; o resto é `outline`/`ghost`. Em painel ele mora na navbar, à direita.
+- **Hierarquia de título do painel**: o título da página é o `<h1>` da navbar (`text-base font-semibold`), a descrição vem embaixo (`text-xs text-muted-foreground`, some abaixo de `md`). O conteúdo não tem `<h1>`: seções usam `<h2>`/`CardTitle`. Teste em `spa-app-shell` (`auditPageBars`). O mobile segue o header da navegação.
 - **Estado = cor + ícone ou texto**, nunca só cor.
 - **Alvo de toque de 44 px** no celular; foco visível (`ring`) em tudo que é clicável.
 - **`prefers-reduced-motion`** zera animação (já no `styles.css`).
