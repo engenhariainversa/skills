@@ -16,10 +16,10 @@ src/features/<feature>/
   view/                       telas e componentes da feature
 src/services/
   api/                        config, transport (fetch | mock), client, errors, mock
-  storage.ts                  MMKV + StateStorage para `persist` do zustand
+  storage.ts                  MMKV + StateStorage para `persist` do zustand (conta e aparelho)
   vault.ts                    SecureStore com conjunto fechado de chaves
   signal.ts                   pub/sub sem payload (sessionEnded, appForeground)
-src/ui/                       Screen, Button, Field, Sheet... (NativeWind)
+src/ui/                       Screen, Button, Field, Sheet... (NativeWind); ThemeProvider e theme-preference (escuro | claro | sistema, padrão escuro)
 src/theme/tokens.ts           paleta em variáveis CSS, claro e escuro
 test/                         setups do Jest, fakes de módulos nativos, helpers
 ```
@@ -46,6 +46,7 @@ test/                         setups do Jest, fakes de módulos nativos, helpers
 |---|---|
 | Tokens, chaves, qualquer segredo | `expo-secure-store` via `vault` (Keychain/Keystore, `WHEN_UNLOCKED_THIS_DEVICE_ONLY`) |
 | Preferências, cache de listas, rascunhos | MMKV via `persist` do zustand (`createJSONStorage(() => mmkvStateStorage)`) |
+| Preferência do aparelho que sobrevive ao logout (tema) | MMKV separado: `createJSONStorage(() => deviceStateStorage)` |
 | Escritas frequentes (streaming) | throttle da escrita no MMKV + flush quando o app vai para background |
 | Ações feitas sem rede, para enviar depois | fila offline-first em MMKV (abaixo) |
 
@@ -137,6 +138,8 @@ recusa marca `rejected` e não bloqueia o próximo; `flush` concorrente não env
 
 ## Auth: do simples ao forte
 
+- **Login padrão**: "Continuar com Google" pelo SDK nativo (`@react-native-google-signin/google-signin`, client ids iOS/Android no console, `webClientId` para receber o id_token) → `signInWithGoogleIdToken(idToken, nonce, deviceToken)`. A resposta é o `LoginResult` da API: sessão pronta, ou `mfa` → tela de código (`verifyMfaCode` com "confiar neste aparelho"). O `trustedDeviceToken` vai para o `vault` (SecureStore, chave própria) e **não** sai no logout: é do aparelho. "Entrar com e-mail" (só código) fica como segunda opção enquanto a API tiver `APP_EMAIL_LOGIN`. Apple: obrigatório na App Store quando há login de terceiros, pela porta `IdentityVerifier` da API. No web (`m.`), o SDK nativo não existe: `*.web.ts` manda para o fluxo de redirect do Google do app web.
+- O app mobile é sempre da população `app`: nenhuma tela de staff no app da loja; a equipe usa o CMS/admin web.
 - **Padrão do template**: login → access token (memória, curto) + refresh token (SecureStore, rotativo). 401 `TOKEN_EXPIRED` → uma renovação single-flight → uma nova tentativa. Refresh recusado (401/403) → logout; falha de rede → mantém a sessão (pode ser offline).
 - **Mais forte (quando o app autoriza ações sensíveis)**: chave do aparelho gerada no Secure Enclave/Keystore, cada request assinado com prova DPoP (inclui hash do token e horário corrigido pelo `Date` do servidor), cadastro do aparelho aprovado na web, PIN verificado no servidor (nunca localmente; errar 3× bloqueia, mais erros revogam o aparelho) e biometria como atalho para desembrulhar o segredo do PIN. Só vale o custo se roubar o token tiver consequência grave.
 - **Versão mínima**: mande `X-App-Version: <plataforma>/<versão>+<build>` e deixe o backend responder `426` para builds antigos que quebrariam o contrato.

@@ -1,0 +1,55 @@
+// Equipe que opera o produto (CMS, admin). Separada de `User` de propósito: a mesma pessoa pode
+// ter as duas contas, com sessões, MFA e permissões independentes. Nenhuma relação entre os
+// dois lados; o que o staff faz com dados do app vai para a auditoria com `staffUserId`.
+
+/// Membro da equipe. Ninguém se cadastra: um admin convida (linha com e-mail, sem googleSub)
+/// e o primeiro login com Google verificado adota a linha.
+model StaffUser {
+  id          String    @id @default(uuid())
+  email       String    @unique
+  name        String?
+  googleSub   String?   @unique
+  /// Papel de `STAFF_ROLES` (staff-permissions.ts). String para trocar papéis sem migration.
+  role        String    @default("support")
+  isActive    Boolean   @default(true)
+  invitedById String?
+  lastLoginAt DateTime?
+  createdAt   DateTime  @default(now())
+
+  loginCodes    StaffLoginCode[]
+  refreshTokens StaffRefreshToken[]
+}
+
+/// Mesmo formato de `LoginCode` (o `CodeChallenges` serve aos dois), tabela própria.
+model StaffLoginCode {
+  id            String      @id @default(uuid())
+  userId        String
+  user          StaffUser   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  purpose       CodePurpose @default(MFA)
+  codeHash      String
+  challengeHash String?     @unique
+  attempts      Int         @default(0)
+  expiresAt     DateTime
+  consumedAt    DateTime?
+  createdAt     DateTime    @default(now())
+
+  @@index([userId, purpose, consumedAt])
+  @@index([userId, createdAt])
+}
+
+/// Refresh da equipe. `familyExpiresAt`: a sessão vence no prazo do login, renovando ou não.
+model StaffRefreshToken {
+  id              String    @id @default(uuid())
+  staffUserId     String
+  staffUser       StaffUser @relation(fields: [staffUserId], references: [id], onDelete: Cascade)
+  tokenHash       String    @unique
+  familyId        String
+  familyExpiresAt DateTime
+  device          String?
+  expiresAt       DateTime
+  revokedAt       DateTime?
+  createdAt       DateTime  @default(now())
+
+  @@index([familyId])
+  @@index([staffUserId])
+}

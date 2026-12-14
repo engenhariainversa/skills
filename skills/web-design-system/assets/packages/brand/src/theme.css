@@ -11,6 +11,35 @@
 }
 
 :root,
+[data-theme='dark'],
+[data-theme='system'] {
+  color-scheme: dark;
+  --app-bg: #0d1014;
+  --app-surface: #151a20;
+  --app-surface-raised: #1c232b;
+  --app-subtle: #222a33;
+  --app-border: #29313b;
+  --app-border-strong: #66717d;
+  --app-text: #eef1f4;
+  --app-text-muted: #9ba6b2;
+  --app-text-inverse: #0d1014;
+  --app-primary: #7ea2ff;
+  --app-primary-hover: #9ab6ff;
+  --app-on-primary: #0d1014;
+  --app-primary-ink: #9ab6ff;
+  --app-primary-soft: #1a2540;
+  --app-focus: #7ea2ff;
+  --app-success: #3ecf8e;
+  --app-success-soft: #10291d;
+  --app-warning: #ffb020;
+  --app-warning-soft: #2e2210;
+  --app-danger: #ff6b6b;
+  --app-danger-soft: #361518;
+  --app-on-danger: #0d1014;
+  --app-info: #46d2ee;
+  --app-info-soft: #0e2a33;
+}
+
 [data-theme='light'] {
   color-scheme: light;
   --app-bg: #f6f7f9;
@@ -39,62 +68,34 @@
   --app-info-soft: #ddf4f8;
 }
 
-[data-theme='dark'] {
-  color-scheme: dark;
-  --app-bg: #0d1014;
-  --app-surface: #151a20;
-  --app-surface-raised: #1c232b;
-  --app-subtle: #222a33;
-  --app-border: #29313b;
-  --app-border-strong: #66717d;
-  --app-text: #eef1f4;
-  --app-text-muted: #9ba6b2;
-  --app-text-inverse: #0d1014;
-  --app-primary: #7ea2ff;
-  --app-primary-hover: #9ab6ff;
-  --app-on-primary: #0d1014;
-  --app-primary-ink: #9ab6ff;
-  --app-primary-soft: #1a2540;
-  --app-focus: #7ea2ff;
-  --app-success: #3ecf8e;
-  --app-success-soft: #10291d;
-  --app-warning: #ffb020;
-  --app-warning-soft: #2e2210;
-  --app-danger: #ff6b6b;
-  --app-danger-soft: #361518;
-  --app-on-danger: #0d1014;
-  --app-info: #46d2ee;
-  --app-info-soft: #0e2a33;
-}
-
-/* "Sistema": o layout não põe data-theme e o sistema operacional decide. */
-@media (prefers-color-scheme: dark) {
-  :root:not([data-theme]) {
-    color-scheme: dark;
-    --app-bg: #0d1014;
-    --app-surface: #151a20;
-    --app-surface-raised: #1c232b;
-    --app-subtle: #222a33;
-    --app-border: #29313b;
-    --app-border-strong: #66717d;
-    --app-text: #eef1f4;
-    --app-text-muted: #9ba6b2;
-    --app-text-inverse: #0d1014;
-    --app-primary: #7ea2ff;
-    --app-primary-hover: #9ab6ff;
-    --app-on-primary: #0d1014;
-    --app-primary-ink: #9ab6ff;
-    --app-primary-soft: #1a2540;
-    --app-focus: #7ea2ff;
-    --app-success: #3ecf8e;
-    --app-success-soft: #10291d;
-    --app-warning: #ffb020;
-    --app-warning-soft: #2e2210;
-    --app-danger: #ff6b6b;
-    --app-danger-soft: #361518;
-    --app-on-danger: #0d1014;
-    --app-info: #46d2ee;
-    --app-info-soft: #0e2a33;
+/* "Sistema": só com data-theme='system' explícito; sem atributo vale o padrão do :root. */
+@media (prefers-color-scheme: light) {
+  [data-theme='system'] {
+    color-scheme: light;
+    --app-bg: #f6f7f9;
+    --app-surface: #ffffff;
+    --app-surface-raised: #ffffff;
+    --app-subtle: #eef0f3;
+    --app-border: #e1e4e8;
+    --app-border-strong: #878f99;
+    --app-text: #101418;
+    --app-text-muted: #58626d;
+    --app-text-inverse: #f3f5f7;
+    --app-primary: #2f5bd3;
+    --app-primary-hover: #244ab5;
+    --app-on-primary: #ffffff;
+    --app-primary-ink: #2449b0;
+    --app-primary-soft: #e8eefc;
+    --app-focus: #2f5bd3;
+    --app-success: #17703f;
+    --app-success-soft: #e1f4e8;
+    --app-warning: #8a5a00;
+    --app-warning-soft: #fff1d6;
+    --app-danger: #c62828;
+    --app-danger-soft: #fde4e4;
+    --app-on-danger: #ffffff;
+    --app-info: #0b6e80;
+    --app-info-soft: #ddf4f8;
   }
 }
 

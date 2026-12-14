@@ -49,6 +49,12 @@ Cada uma custou horas num app real. Leia antes de investigar um erro "impossíve
 **Causa:** na RNTL 14 `render`, `fireEvent.*` e `unmount()` são assíncronos.
 **Correção:** `await` em todo `render`, `fireEvent` e `unmount`. Para esperar uma ação assíncrona da store, `findBy*` num elemento que só aparece no fim (de preferência `findByRole` com nome único).
 
+## Tema "sistema" não acompanha o celular
+
+**Sintoma:** com a opção "Sistema", o app não troca quando o celular muda de claro para escuro (ou fica preso no último tema escolhido à mão).
+**Causa:** duas. `"userInterfaceStyle"` fixo (`"dark"`/`"light"`) no `app.json` trava a aparência e o `useColorScheme()` nunca muda. Ou `colorScheme.set` do NativeWind recebeu o esquema resolvido: ele chama `Appearance.setColorScheme`, que sobrepõe o `useColorScheme()` até alguém chamar `set('system')`.
+**Correção:** `"userInterfaceStyle": "automatic"` (o padrão escuro vem da store, não do `app.json`) e `colorScheme.set(preference)` com a preferência crua, como no `ThemeProvider` do template. Rebuild nativo depois de mexer no `app.json`.
+
 ## zustand: selector que devolve objeto/array novo
 
 **Sintoma:** `Maximum update depth exceeded` (tela ou teste).

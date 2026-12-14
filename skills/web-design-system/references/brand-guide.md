@@ -52,7 +52,8 @@ Tabela dos tokens semânticos (os de `tokens.ts`), com valor claro, valor escuro
 4. **Um primário por tela.** O resto é `outline` ou `ghost`.
 5. **Estado = cor + ícone ou texto.** "Pago ✓", "Vence em 3 dias". Nunca só uma bolinha colorida.
 6. Gráficos: série principal em `primary-ink`, segunda em `info`, grade em `border`, rótulo em `text-muted`.
-7. Escuro é o padrão de <quais apps>; claro em <quais>. Todo app oferece claro, escuro e sistema.
+7. Escuro é o padrão de todo app (web, painel, `m.`, mobile): quem nunca escolheu vê escuro. Todo app oferece
+   escuro, claro e sistema, nessa ordem. Exceção (app que nasce claro) fica escrita aqui, com o motivo.
 
 ### Contraste conferido (WCAG AA)
 

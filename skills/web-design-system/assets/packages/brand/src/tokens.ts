@@ -106,8 +106,12 @@ export const colors: Record<Scheme, SchemeColors> = {
   },
 };
 
-/** Tema de quem ainda não escolheu nada e cujo sistema não diz preferência. */
-export const defaultScheme: Scheme = 'light';
+/**
+ * Tema de quem ainda não escolheu nada: escuro. É o padrão do produto (painel, admin, m. e mobile
+ * nascem escuros); quem prefere claro, ou seguir o sistema, escolhe no menu de perfil. Vai para o
+ * `:root` do theme.css, então HTML sem cookie e sem `data-theme` já sai neste esquema.
+ */
+export const defaultScheme: Scheme = 'dark';
 
 /**
  * Famílias. No web a fonte vem de `next/font/local` (`@repo/ui/fonts`), que publica as variáveis

@@ -71,10 +71,13 @@ Fixtures de provedor são escritas à mão a partir da documentação, nunca cop
 
 - [ ] `app.module.spec.ts` e `schema.spec.ts` no `test` unitário.
 - [ ] `http-status.spec.ts`: nenhum 502/504.
-- [ ] `permissions.spec.ts`: matriz à mão + toda mutation com `@Can`.
+- [ ] `permissions.spec.ts`: matrizes do app e de staff à mão; mutation do app com `@Can`, de staff com `@StaffCan`, nenhum resolver mistura.
+- [ ] `realm.spec.ts`: token do app recusado no staff e vice-versa, inclusive JWT com o segredo de um e o `aud` do outro.
+- [ ] `google-oidc.spec.ts` e `code-challenges.spec.ts`: nonce, emissor, PKCE do fake; MFA só com challenge, LOGIN ≠ MFA, corrida, trava, teto por hora.
 - [ ] `app.throttle.spec.ts`: política em todo controller REST.
 - [ ] `crypto.spec.ts`: AAD errado falha; rotação idempotente.
 - [ ] `redirect.spec.ts` do `@repo/session`: `safeNext` recusa `//`, `/\`, `/.//`.
+- [ ] e2e com `AUTH_GOOGLE_FAKE=1` (já no `setup-env.ts`): Google → código (Mailpit ou mailer fake) → sessão, no app e no staff; staff sem convite recusado; aparelho confiável pula o código só no app.
 - [ ] e2e: corrida no consumo do código; reuso do refresh derruba a família; reset com e-mail inexistente devolve `true`; isolamento entre tenants com `NOT_FOUND`; papel × resolver do mais fraco ao mais forte.
 
 Teste que dispara trabalho assíncrono (e-mail, job, evento) espera o efeito terminar antes de sair; senão o próximo teste trunca a tabela com o job ainda escrevendo.

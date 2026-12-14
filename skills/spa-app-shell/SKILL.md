@@ -7,6 +7,13 @@ description: PREMISSA OBRIGATÓRIA de todo painel web (app logado, CMS, admin) e
 
 **Premissa**: todo painel do monorepo (app, CMS, admin) usa este shell, do mesmo pacote. Painel com layout próprio diverge na terceira tela e o usuário reaprende cada área. O admin não é exceção: é o mesmo shell com outro `nav`.
 
+**O mesmo shell, outra população.** O CMS/admin é operado pela equipe (`StaffUser`), não pelos usuários do produto (`User`): login, sessão, cookies e permissões próprios (skill `nestjs-api-baseline`, `references/auth.md`). No painel isso significa:
+
+- App de staff em host próprio (`cms.<dominio>` ou `admin.<dominio>`), `createSession` com prefixo `<app>_staff` e os prazos de staff, `loadUser` = `staffMe`. Nunca uma rota `/admin` dentro do app do produto que reaproveita a sessão dele.
+- Tela de login do staff fora do grupo `(shell)`: só "Continuar com Google", depois a tela do código (MFA sempre). Sem cadastro. Erro `STAFF_NOT_INVITED` mostra "peça um convite a um admin".
+- `/sem-acesso` para membro desativado ou sem permissão na página. O `nav.ts` do staff filtra por `staffMe.permissions` (`@StaffCan` na API é o controle; esconder item não é).
+- O rodapé do perfil mostra o papel de staff e "Sair" chama `staffLogout`. Nenhum link "ver como usuário" que monte sessão do app.
+
 Pré-requisito: design system da skill `web-design-system` (tokens, `@repo/ui`, tema por cookie).
 
 ## Anatomia
@@ -48,7 +55,7 @@ Copie `assets/packages/ui/src/shell/` para `packages/ui/src/shell/`. Exports (j�
 | Arquivo | Papel |
 |---|---|
 | `app-shell.tsx` | componente de **servidor**: transforma ícones do nav em elementos (função não atravessa para o cliente) e monta tudo |
-| `app-sidebar.tsx` | header com logo + recolher; nav; rodapé com perfil e dropdown (tema, idioma, versão mobile, sair) |
+| `app-sidebar.tsx` | header com logo + recolher; nav; rodapé com perfil e dropdown (tema, idioma, versão mobile, sair). Tema na ordem Escuro, Claro, Sistema, com Escuro marcado para quem nunca escolheu; troca otimista (`applyTheme`) e volta ao anterior se a server action falhar |
 | `topbar.tsx` | sticky h-14; slot do breadcrumb à esquerda, slot de ações à direita, medição e menu "⋯" |
 | `page-bar.tsx` | `PageBarProvider`, `<PageBar crumbs>` e `<PageActions order>`, por portal |
 | `nav.ts` | tipos do nav e `currentHref` (mais específico vence; raiz só exata) |
@@ -61,7 +68,7 @@ Textos entram por `labels` (padrão pt-BR): o pacote não fixa idioma.
 
 Copie `assets/app/` para `apps/<app>/`:
 
-- `app/(shell)/layout.tsx`: lê no servidor o cookie da sidebar e o do tema e passa `sidebarDefaultOpen` e `theme`. Primeiro HTML com a largura e as cores certas.
+- `app/(shell)/layout.tsx`: lê no servidor o cookie da sidebar e o do tema e passa `sidebarDefaultOpen` e `theme`. Primeiro HTML com a largura e as cores certas. Sem cookie, `parseTheme` devolve `'dark'`: o painel nasce escuro (padrão do produto; quem quer claro ou sistema escolhe no menu de perfil).
 - `app/(shell)/nav.ts`: menu como dado `{ href, label, icon }` em grupos; filtro por papel aqui. Esconder item não é controle de acesso.
 - `app/(shell)/itens/page.tsx` e `itens/[id]/page.tsx`: modelo de página. Primeira coisa renderizada é a `<PageBar>`. Submit de formulário na topbar: `<Button type="submit" form="<id>">`.
 - `test/page-bar.test.ts`: reprova página do grupo `(shell)` sem `<PageBar>` e qualquer `<h1>` solto em `app/(shell)` ou `components/`. Exceção vai em `allowH1` com o motivo.

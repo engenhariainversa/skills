@@ -17,10 +17,10 @@ sem ele, cada componente é reescrito em CSS à mão.
 - **As variáveis do shadcn apontam para os tokens** do brand (`--primary: var(--app-primary)`, `--border:
   var(--app-border)`...), exatamente como no `styles.css` do `@repo/ui`. Os componentes só usam as variáveis do
   shadcn; nenhum hex no CSS de componente.
-- **Tema "sistema" só com CSS**: o CSS dos tokens põe o claro em `:root`, o escuro em
-  `@media (prefers-color-scheme: dark) { :root:not([data-theme='light']) { ... } }` e o forçado em
-  `[data-theme='dark']`. Sem JS, sem cookie, sem flash; a escolha manual (claro/escuro) continua sendo o
-  `data-theme` no `<html>` (skill padrão, passo 3).
+- **Tema só com CSS, escuro por padrão**: o mesmo `theme.css` gerado. Escuro em `:root`/`[data-theme='dark']`,
+  claro em `[data-theme='light']` e "sistema" em `[data-theme='system']` + `@media (prefers-color-scheme: light)
+  { [data-theme='system'] { ... } }`. Site sem JS nem cookie nasce escuro; para seguir o SO, `data-theme="system"`
+  fixo no `<html>`. A escolha manual continua sendo o `data-theme` no `<html>` (skill padrão, passo 3).
 
 ```css
 /* packages/brand/src/ui.css — importe depois do CSS dos tokens */

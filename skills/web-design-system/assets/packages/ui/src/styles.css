@@ -12,8 +12,21 @@
  */
 @import 'tw-animate-css';
 
-/* `dark:` existe só para código copiado do shadcn funcionar; tela nova usa os tokens. */
-@custom-variant dark (&:where([data-theme='dark'], [data-theme='dark'] *));
+/*
+ * `dark:` existe só para código copiado do shadcn funcionar; tela nova usa os tokens. Segue o
+ * theme.css: escuro com data-theme='dark', sem atributo (o padrão é escuro) e em 'system' quando o
+ * SO pede escuro.
+ */
+@custom-variant dark {
+  &:where([data-theme='dark'], [data-theme='dark'] *, :root:not([data-theme]), :root:not([data-theme]) *) {
+    @slot;
+  }
+  @media (prefers-color-scheme: dark) {
+    &:where([data-theme='system'], [data-theme='system'] *) {
+      @slot;
+    }
+  }
+}
 
 :root {
   --background: var(--app-bg);

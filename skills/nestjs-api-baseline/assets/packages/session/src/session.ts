@@ -24,8 +24,10 @@ export class SessionApiError extends Error {
 }
 
 export interface SessionConfig<TUser> {
-  /** Prefixo dos cookies deste app (`cms`, `app`). */
+  /** Prefixo dos cookies deste app: `<app>` no produto, `<app>_staff` no CMS/admin. */
   cookiePrefix: string;
+  /** Prazos dos cookies = prazos da população na API. Staff: `{ access: 600, refresh: 43200 }`. */
+  ttl?: { access?: number; refresh?: number };
   loginPath: string;
   defaultNext: string;
   /** Chama a mutation/rota de refresh da API (use `proxyFetch`). */
@@ -63,8 +65,8 @@ export function createSession<TUser>(config: SessionConfig<TUser>) {
   /** Só server action / route handler (o Next proíbe escrita de cookie fora deles). */
   async function setSessionCookies(tokens: SessionTokens) {
     const jar = await cookies();
-    jar.set(names.access, tokens.accessToken, sessionCookieOptions('access'));
-    jar.set(names.refresh, tokens.refreshToken, sessionCookieOptions('refresh'));
+    jar.set(names.access, tokens.accessToken, sessionCookieOptions('access', config.ttl));
+    jar.set(names.refresh, tokens.refreshToken, sessionCookieOptions('refresh', config.ttl));
   }
 
   async function clearSessionCookies() {
@@ -133,8 +135,8 @@ export function createSession<TUser>(config: SessionConfig<TUser>) {
     try {
       const fresh = await refreshOnce(refreshToken);
       const res = redirectToPath(next);
-      res.cookies.set(names.access, fresh.accessToken, sessionCookieOptions('access'));
-      res.cookies.set(names.refresh, fresh.refreshToken, sessionCookieOptions('refresh'));
+      res.cookies.set(names.access, fresh.accessToken, sessionCookieOptions('access', config.ttl));
+      res.cookies.set(names.refresh, fresh.refreshToken, sessionCookieOptions('refresh', config.ttl));
       res.cookies.set(names.rf, String(attempts + 1), { ...sessionCookieOptions('access'), maxAge: ATTEMPT_WINDOW_S });
       return res;
     } catch (err) {

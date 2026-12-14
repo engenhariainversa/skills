@@ -47,6 +47,20 @@ export function loginCodeEmail({ code, minutes }: { code: string; minutes: numbe
   };
 }
 
+/** Segundo fator depois do Google. Texto diferente do login: a pessoa sabe que já passou do Google. */
+export function mfaCodeEmail({ code, minutes }: { code: string; minutes: number }): MailContent {
+  const footer = 'Alguém acabou de entrar com a sua conta Google. Se não foi você, não passe este código a ninguém e troque a senha do Google.';
+  return {
+    subject: `Código de verificação: ${code}`,
+    text: [`Seu código de verificação é ${code}.`, `Ele vale por ${minutes} minutos.`, '', footer].join('\n'),
+    html: layout(
+      'Confirme que é você',
+      [`<span style="font-size:28px;letter-spacing:6px;font-weight:bold">${escapeHtml(code)}</span>`, `Ele vale por ${minutes} minutos.`],
+      footer,
+    ),
+  };
+}
+
 export function passwordResetEmail({ name, link }: { name: string; link: string }): MailContent {
   const footer = 'O link vale por 1 hora e só pode ser usado uma vez. Se você não pediu, ignore: sua senha continua a mesma.';
   return {

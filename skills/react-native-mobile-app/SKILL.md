@@ -53,7 +53,7 @@ Para instalar libs nativas use `npx expo install <lib>` (escolhe a versão compa
 
 MVVM por feature: `src/features/<feature>/{model,viewmodel,view}`, rotas finas em `app/`, serviços em `src/services/`. As regras (views não chamam API, viewmodels sem `react-native`, toda store se zera em `sessionEnded`, estado do servidor entra por um caminho só) e a tabela de persistência estão em `references/architecture.md`. Leia antes da primeira feature nova.
 
-O template traz a feature `session` completa como modelo: `createSessionStore` (boot → `restore()` pelo refresh no SecureStore → `signedIn`/`signedOut`), `login-screen` e o redirect por fase em `app/_layout.tsx` (também esconde a splash quando a fase sai de `booting`).
+Login padrão de todo projeto: Google nativo + código por e-mail (MFA) quando a API pede, com aparelho confiável no SecureStore (`references/architecture.md`, seção de auth; contrato na skill `nestjs-api-baseline`). O template traz a feature `session` completa como modelo: `createSessionStore` (boot → `restore()` pelo refresh no SecureStore → `signedIn`/`signedOut`), `login-screen` e o redirect por fase em `app/_layout.tsx` (também esconde a splash quando a fase sai de `booting`).
 
 ### 3. Layout: NativeWind é o padrão
 
@@ -62,6 +62,9 @@ Toda tela e todo componente são escritos com `className` e utilitários do Tail
 - **Cores só pelos tokens `app-*`** (`bg-app-bg`, `bg-app-surface`, `text-app-text`, `text-app-text-muted`, `border-app-border`, `bg-app-primary`, `text-app-danger`, `text-app-success`). Eles são variáveis CSS que o `ThemeProvider` injeta por esquema, então nenhuma tela usa `dark:` nem hex. Cor nova: acrescente nos dois esquemas de `src/theme/tokens.ts` e em `keys` do `tailwind.config.js`.
 - **Espaçamento, tipografia, borda, flex e sombra pelo Tailwind** (`px-6`, `gap-4`, `rounded-xl`, `text-2xl font-bold`, `flex-row items-center`, `shadow-md`). `StyleSheet.create` e `style={{...}}` não aparecem em views. Sombra/elevação inclusive: `shadow-*` do NativeWind vira `shadow*` no iOS e `elevation` no Android; no tema escuro a sombra some, por isso todo card leva também `border border-app-border`.
 - **Onde `className` não chega** (`trackColor` do `Switch`, `tabBarStyle`, `screenOptions`, `ActivityIndicator`), leia a mesma paleta com `tokens[useSchemeName()]`.
+- **Escuro é o padrão.** O tema é uma preferência `'dark' | 'light' | 'system'` (padrão `'dark'`) numa store zustand persistida no MMKV do aparelho (`src/ui/theme-preference.ts`): escuro é o padrão do produto, igual ao web; quem quer claro ou seguir o SO escolhe nas configurações com `useThemePreference()` (`{ preference, setPreference }`, opções na ordem Escuro, Claro, Sistema). `useSchemeName()` devolve o esquema efetivo ("sistema" resolvido por `useColorScheme()`); o `StatusBar` do `_layout` e as abas leem dele. MMKV é síncrono, então o primeiro frame já sai no tema salvo. A preferência mora em `deviceMmkv`, que o logout (`resetPersistedStores`) não apaga.
+- **`colorScheme.set` recebe a preferência, não o esquema resolvido.** O do NativeWind chama `Appearance.setColorScheme`, que sobrepõe o `useColorScheme()`: `set('dark')` prende o app em escuro e só `set('system')` devolve o SO. Passar o esquema já resolvido congela o "sistema" no valor do momento.
+- **`app.json` fica com `"userInterfaceStyle": "automatic"`**, mesmo com escuro por padrão. Com `"dark"` ou `"light"` fixo, iOS e Android travam a aparência do app e `useColorScheme()` nunca muda: a opção "sistema" deixa de funcionar. O padrão escuro vem da store, não do `app.json`; splash e `backgroundColor` em cor escura combinam com ele.
 - **Peça repetida vira componente em `src/ui/`** (`Screen`, `Button`, `Field`, `Card`...), aceitando `className` para variação, em vez de duplicar classes entre telas.
 - **Nenhuma lib de componentes** (Paper, Tamagui, gluestack): os componentes são `View`/`Text`/`Pressable` com classes. Ícones: `@expo/vector-icons`.
 
@@ -78,7 +81,7 @@ Um único gerenciador de estado no app inteiro: **zustand**. Um único lugar par
 | Segredo (token, chave, PIN embrulhado) | `vault` (SecureStore), nunca MMKV |
 | Efêmero de um componente só (texto sendo digitado, sheet aberta) | `useState` na view |
 
-Não entram: Redux, MobX, jotai, React Query/SWR, `Context` como store, `AsyncStorage`. Se um dado do servidor precisa de cache e revalidação, é uma store com `load()`, contador de geração e `sessionEnded` (regras 3 a 5 de `references/architecture.md`). `src/services/storage.ts` já exporta `mmkvStateStorage` e `resetPersistedStores()` (logout); `createSessionStore` e o teste dele mostram a factory com deps falsas.
+Não entram: Redux, MobX, jotai, React Query/SWR, `Context` como store, `AsyncStorage`. Se um dado do servidor precisa de cache e revalidação, é uma store com `load()`, contador de geração e `sessionEnded` (regras 3 a 5 de `references/architecture.md`). `src/services/storage.ts` já exporta `mmkvStateStorage`, `resetPersistedStores()` (logout) e `deviceStateStorage` (preferências do aparelho, como o tema, que sobrevivem ao logout); `createSessionStore` e o teste dele mostram a factory com deps falsas.
 
 ### 5. Falando com o backend
 

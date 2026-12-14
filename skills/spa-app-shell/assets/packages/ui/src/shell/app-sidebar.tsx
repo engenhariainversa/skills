@@ -61,7 +61,7 @@ export const defaultShellLabels: ShellLabels = {
   expand: 'Abrir menu',
   close: 'Fechar menu',
   theme: 'Tema',
-  themes: { system: 'Sistema', light: 'Claro', dark: 'Escuro' },
+  themes: { dark: 'Escuro', light: 'Claro', system: 'Sistema' },
   language: 'Idioma',
   logout: 'Sair',
   mobileVersion: 'Versão mobile',
@@ -168,7 +168,7 @@ function initials(name: string | null, email: string): string {
     .join('');
 }
 
-const THEME_ICON = { system: Monitor, light: Sun, dark: Moon } as const;
+const THEME_ICON = { dark: Moon, light: Sun, system: Monitor } as const;
 
 /**
  * Rodapé: quem está logado e as preferências (tema, idioma, versão mobile, sair) num menu só.
@@ -183,11 +183,21 @@ function SidebarProfile(props: AppSidebarProps) {
   const formRef = useRef<HTMLFormElement>(null);
   const ThemeIcon = THEME_ICON[theme];
 
+  // Otimista: aplica na hora e grava o cookie em seguida. Se a server action falhar, volta ao tema
+  // anterior (radio e <html>), senão a tela mostra um tema que o próximo HTML do servidor desfaz.
   const changeTheme = (value: string) => {
+    const prev = theme;
     const next = value as ThemePreference;
     setTheme(next);
-    applyTheme(next); // na hora; o cookie vem em seguida pela server action
-    startTransition(() => props.onThemeChange(next));
+    applyTheme(next);
+    startTransition(async () => {
+      try {
+        await props.onThemeChange(next);
+      } catch {
+        setTheme(prev);
+        applyTheme(prev);
+      }
+    });
   };
   const changeLocale = (value: string) => {
     setLocale(value);
