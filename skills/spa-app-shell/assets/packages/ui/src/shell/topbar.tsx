@@ -16,8 +16,8 @@ export interface TopbarLabels {
 }
 
 /**
- * Barra do topo do conteúdo, mesma altura da linha da logo (h-14), sticky. Esquerda: breadcrumb
- * com o título (preenchido pela `<PageBar>` da página). Direita: SEMPRE as ações da página.
+ * Barra do topo do conteúdo (navbar), mesma altura da linha da logo (h-14), sticky. Esquerda: trilha
+ * curta, título e descrição (preenchidos pela `<PageBar>` da página). Direita: SEMPRE as ações da página.
  * Quando as ações não cabem ao lado do breadcrumb, viram um menu "⋯". Nada de menu de navegação
  * aqui: navegação é a sidebar.
  */

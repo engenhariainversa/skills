@@ -52,8 +52,10 @@ Prioridade: **P0** quebra produção, perde dado ou é recusado na loja · **P1*
 | Todos os painéis usam o mesmo shell compartilhado (admin incluso) | `grep -rl "AppShell" apps/*/app/**/layout.tsx` cobre todo app com painel | P0 | spa-app-shell |
 | CMS/admin é app próprio da população staff: sessão `<app>_staff`, login só Google + código, sem cadastro, `/sem-acesso`, nav filtrado por `staffMe.permissions` | `grep -rn "cookiePrefix" apps/*/lib/session.ts`; `grep -rn "staffMe" apps/` | P0 | spa-app-shell, nestjs-api-baseline |
 | Sidebar recolhível em ícones, estado em cookie lido no server, Ctrl/Cmd+B, Sheet abaixo de `lg` | `grep -rn 'collapsible="icon"'`; layout lê o cookie da sidebar | P1 | spa-app-shell |
-| Topbar na altura da logo com breadcrumb e ações; nada de menu no topo | `topbar.tsx`; revisão | P1 | spa-app-shell |
-| Toda página registra `PageBar` (último crumb = `<h1>`), sem `<h1>` solto — com teste | `page-bar.test.ts` / `auditPageBars` | P0 | spa-app-shell |
+| Navbar (topbar) na altura da logo: título à esquerda, descrição curta embaixo em cor secundária (some em tela estreita), ações principais à direita; nada de menu no topo | `topbar.tsx`, `page-bar.tsx` com `description`; revisão em 375 px e em desktop | P1 | spa-app-shell |
+| Toda página (app e admin) declara título, descrição e ações num lugar só (`header` → `<PageBar>` + `metadata`), com o mesmo título no `document.title` | `grep -rL "export const metadata\|generateMetadata" apps/*/app/**/page.tsx` dentro do shell vazio; `withoutTitle` do `auditPageBars` | P0 | spa-app-shell |
+| Conteúdo sem `<h1>`: começa direto em filtros, tabela ou formulário — com teste que acusa `<h1>` (e `as="h1"`) no conteúdo | `page-bar.test.ts` / `auditPageBars` (`withoutBar`, `looseH1`) | P0 | spa-app-shell |
+| Página de detalhe mostra o item na navbar com trilha curta ("Lista / Item") ou botão voltar | `parents` nas `<PageBar>` de `[id]/page.tsx` | P2 | spa-app-shell |
 | Conteúdo 100% de largura (`w-full min-w-0`, sem `max-w` no `main`) | `grep -n "max-w" packages/ui/src/shell/app-shell.tsx` vazio | P1 | spa-app-shell |
 | Perfil no rodapé da sidebar (tema, idioma, sair) | `grep -rn SidebarFooter packages/ui/src/shell` | P2 | spa-app-shell |
 | Nav como dado (`{href,label,icon}` em grupos), ativo por prefixo | `apps/*/app/**/nav.ts` | P2 | spa-app-shell |
