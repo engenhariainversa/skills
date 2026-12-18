@@ -13,6 +13,7 @@ export type GqlResult<T> = { data?: T | null; errors?: { message: string; extens
  *   const t = await TestApp.create();               // beforeAll
  *   await t.truncateAll();                          // beforeEach
  *   const r = await t.graphql(`{ me { id } }`, {}, token);
+ *   const s = await t.rest('GET', '/setup/status');   // REST: { status, body }
  *   await t.close();                                // afterAll
  *
  * `extraModules`: módulo só de teste (ex.: resolver-sonda para exercitar um guard).
@@ -50,6 +51,28 @@ export class TestApp {
       body: JSON.stringify({ query, variables }),
     });
     return (await res.json()) as GqlResult<T>;
+  }
+
+  /**
+   * Chamada REST como um cliente. `ip` vai em `x-client-ip` com o segredo interno (o mesmo par que
+   * o `proxyFetch` do Next manda): cada caso de teste ganha o próprio balde no rate limit.
+   */
+  async rest<T = Record<string, unknown>>(
+    method: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE',
+    path: string,
+    body?: unknown,
+    opts: { token?: string; ip?: string } = {},
+  ): Promise<{ status: number; body: T }> {
+    const headers: Record<string, string> = { connection: 'close' };
+    if (body !== undefined) headers['content-type'] = 'application/json';
+    if (opts.token) headers.authorization = `Bearer ${opts.token}`;
+    if (opts.ip && process.env.INTERNAL_PROXY_SECRET) {
+      headers['x-client-ip'] = opts.ip;
+      headers['x-internal-secret'] = process.env.INTERNAL_PROXY_SECRET;
+    }
+    const res = await fetch(`${this.baseUrl}${path}`, { method, headers, body: body === undefined ? undefined : JSON.stringify(body) });
+    const text = await res.text();
+    return { status: res.status, body: (text ? JSON.parse(text) : {}) as T };
   }
 
   /** TRUNCATE em todas as tabelas do schema public, menos `_prisma_migrations`. */

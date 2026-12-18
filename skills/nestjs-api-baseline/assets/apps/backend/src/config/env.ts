@@ -77,7 +77,10 @@ const schema = z
       .string()
       .optional()
       .transform((v) => !['false', '0', 'no', 'off'].includes((v ?? '').trim().toLowerCase())),
-    // E-mails que viram o primeiro staff admin no primeiro login com Google (bootstrap).
+    // Primeiro acesso (/setup): token de uso único. Vazio = a API gera um no boot e imprime UMA
+    // vez no log. Com mais de uma réplica, defina aqui (cada processo geraria o seu).
+    SETUP_TOKEN: optionalString.pipe(z.string().min(32, 'mínimo de 32 caracteres (openssl rand -hex 32)').optional()),
+    // Opcional: só estes e-mails podem ser o primeiro admin no /setup. Vazio = qualquer e-mail.
     STAFF_BOOTSTRAP_EMAILS: csv,
   })
   .superRefine((e, ctx) => {

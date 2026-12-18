@@ -11,12 +11,13 @@ Exports sugeridos no `package.json`:
     ".": "./src/index.ts",
     "./cookies": "./src/cookies.ts",
     "./redirect": "./src/redirect.ts",
-    "./oauth": "./src/oauth.ts"
+    "./oauth": "./src/oauth.ts",
+    "./setup-gate": "./src/setup-gate.ts"
   }
 }
 ```
 
-O middleware (edge) importa só `@repo/session/cookies` e `@repo/session/redirect`: o `index` puxa `server-only` e `next/headers`.
+O middleware (edge) importa só `@repo/session/cookies`, `@repo/session/redirect` e `@repo/session/setup-gate`: o `index` puxa `server-only` e `next/headers`.
 
 ## Onde cada coisa pode acontecer
 
@@ -167,6 +168,21 @@ export const session = createSession({
 - Mutations e queries `staff*` só; o CMS nunca chama `me`, `refreshSession` ou `verifyLoginCode` do app.
 - CMS e app em hosts diferentes (`cms.<dominio>`, `app.<dominio>`), cookies sem `Domain`: nem o navegador manda um para o outro. Mesmo host (rotas `/admin`)? O prefixo diferente evita colisão, e o segredo separado na API garante que um cookie copiado de um lado não abre o outro.
 - `loadUser` devolve `null` para membro desativado (o `StaffGuard` relê o banco) e a página manda para `/sem-acesso`.
+
+### Primeiro acesso no app de staff (`setup-gate.ts`)
+
+O middleware do admin consulta `GET /setup/status` antes de olhar a sessão:
+
+```ts
+const setupStatus = createSetupStatus({ url: `${process.env.API_URL}/setup/status` }); // cache por processo
+const target = setupRedirect(req.nextUrl.pathname, await setupStatus(), { loginPath: '/login' });
+if (target) return NextResponse.redirect(new URL(target, req.nextUrl));
+```
+
+- Setup pendente: toda rota vai para `/setup` (inclusive login e callback do Google). Setup feito: `/setup` vai para o `loginPath` do `createSession`.
+- Cache: `done` para sempre (setup não reabre), `required` por 5 s, erro sem cache e sem redirect (`unknown`).
+- A página `/setup` confere de novo no servidor e o form chama `POST /setup` por server action com `proxyFetch` (IP real para o throttle e a auditoria). O token nunca volta no estado do form.
+- Telas, middleware completo e teste: skill `spa-app-shell`, `assets/admin/`. Regras da API: `auth.md`, *Primeiro acesso*.
 
 ## Single-flight (`refresh.ts`)
 

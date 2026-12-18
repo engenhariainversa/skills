@@ -11,6 +11,7 @@ description: PREMISSA OBRIGATÓRIA de todo painel web (app logado, CMS, admin) e
 
 - App de staff em host próprio (`cms.<dominio>` ou `admin.<dominio>`), `createSession` com prefixo `<app>_staff` e os prazos de staff, `loadUser` = `staffMe`. Nunca uma rota `/admin` dentro do app do produto que reaproveita a sessão dele.
 - Tela de login do staff fora do grupo `(shell)`: só "Continuar com Google", depois a tela do código (MFA sempre). Sem cadastro. Erro `STAFF_NOT_INVITED` mostra "peça um convite a um admin".
+- **Primeiro acesso (`/setup`)**: num deploy novo, sem ninguém na equipe, o middleware manda toda rota do admin para `/setup`; depois do primeiro admin, `/setup` manda para o login. A tela fica fora do `(shell)`, como o login, e pede o token de primeiro acesso (`SETUP_TOKEN` do `.env` ou do log da API), o nome e o e-mail; ao criar, vai para `/login?setup=ok` e o admin entra com o Google daquele e-mail. Copie `assets/admin/` (`middleware.ts`, `lib/setup.ts`, `app/setup/{page,setup-form,actions}.tsx`, `test/setup-redirect.test.ts`) e adicione `input label` do shadcn ao `@repo/ui`. A API (`/setup/status`, `POST /setup`, token, corrida) está na skill `nestjs-api-baseline`.
 - `/sem-acesso` para membro desativado ou sem permissão na página. O `nav.ts` do staff filtra por `staffMe.permissions` (`@StaffCan` na API é o controle; esconder item não é).
 - O rodapé do perfil mostra o papel de staff e "Sair" chama `staffLogout`. Nenhum link "ver como usuário" que monte sessão do app.
 
@@ -95,6 +96,21 @@ Quando o painel tem versão própria para celular, ela mora em `m.<dominio>` e o
 - `assets/nginx/m-redirect.conf` (maps + server desktop + server m.), `assets/nginx/test-redirects.sh` (docker + curl, na CI), `assets/mobile-web/nginx.conf` (SPA: index `no-cache`, bundles `immutable`, `/health`).
 - O m. é o app Expo exportado para web (`expo export -p web`, skill `react-native-mobile-app`) num container próprio.
 - **Ordem de deploy**: container do m. → server `m.<dominio>` → ingress + CNAME (skill `docker-nginx-cloudflare-proxy` ou `cloudflare-tunnel-hostnames`) → CORS da API com a origem do m. → `/health` 200 de fora → **só então** liga o sentido desktop→m. → link "Versão mobile" no perfil.
+
+## Admin: primeiro acesso
+
+`assets/admin/` (vai para `apps/<admin>/`):
+
+| Arquivo | Papel |
+|---|---|
+| `middleware.ts` | `setupMiddleware(status)`: primeiro o `setupRedirect` (pendente → `/setup`; feito → `/setup` vai ao login), depois a checagem do cookie de sessão de staff. Matcher fora de estáticos |
+| `lib/setup.ts` | `LOGIN_PATH` (o mesmo do `createSession`) e `setupState()` para a página, criado na primeira chamada |
+| `app/setup/page.tsx` | tela fora do `(shell)` (sem `PageBar`; o `<h1>` é o dela), `force-dynamic`, confere o estado no servidor |
+| `app/setup/actions.ts` | server action: `POST /setup` com `proxyFetch`; 410 vai ao login, erro volta como código; o token nunca volta |
+| `app/setup/setup-form.tsx` | `useActionState`, campos token (password, `autocomplete=off`), nome e e-mail, mensagens por código |
+| `test/setup-redirect.test.ts` | o middleware redireciona nos dois estados e não redireciona com a API fora |
+
+O middleware só evita piscar: com a API fora (`unknown`) ninguém vai para `/setup`, e o `POST /setup` exige o token de qualquer jeito.
 
 ## Pegadinhas
 

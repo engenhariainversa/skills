@@ -3,7 +3,8 @@
 // dois lados; o que o staff faz com dados do app vai para a auditoria com `staffUserId`.
 
 /// Membro da equipe. Ninguém se cadastra: um admin convida (linha com e-mail, sem googleSub)
-/// e o primeiro login com Google verificado adota a linha.
+/// e o primeiro login com Google verificado adota a linha. O primeiro admin nasce do /setup
+/// (StaffSetup), também como convite; o seed nunca cria membro.
 model StaffUser {
   id          String    @id @default(uuid())
   email       String    @unique
@@ -52,4 +53,33 @@ model StaffRefreshToken {
 
   @@index([familyId])
   @@index([staffUserId])
+}
+
+/// Marca do primeiro acesso: no máximo UMA linha (id = 1), gravada na mesma transação que cria o
+/// primeiro admin. A PK fixa é a guarda única contra dois setups simultâneos, e a linha fecha o
+/// /setup para sempre, mesmo que a tabela de staff volte a ficar vazia. Sem FK de propósito:
+/// nada que aconteça com o membro reabre o setup. Reabrir é decisão do operador, no banco.
+model StaffSetup {
+  id          Int      @id @default(1)
+  staffUserId String   @unique
+  ip          String?
+  completedAt DateTime @default(now())
+}
+
+/// Auditoria da equipe: quem, o quê, quando, de onde. `action` do catálogo STAFF_AUDIT_ACTIONS
+/// (staff-audit.ts); `actorEmail` copiado para o log continuar legível se o membro mudar.
+/// Metadata sempre sanitizada (sem token, senha, hash).
+model StaffAuditLog {
+  id          String   @id @default(uuid())
+  staffUserId String?
+  actorEmail  String?
+  action      String
+  targetType  String?
+  targetId    String?
+  ip          String?
+  metadata    Json     @default("{}")
+  createdAt   DateTime @default(now())
+
+  @@index([staffUserId, createdAt])
+  @@index([action, createdAt])
 }
