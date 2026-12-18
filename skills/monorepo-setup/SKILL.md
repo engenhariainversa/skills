@@ -74,7 +74,9 @@ O backend do template (`assets/backend/`) já sobe com os três tipos de operaç
 
 Uma subscription nova é: publicar no `PUB_SUB` onde o estado muda (service, job, webhook), um método `@Subscription(() => Tipo, { filter })` que devolve `pubSub.asyncIterableIterator('topico')`, e no client `useSubscription`/`client.subscribe` com o documento. Passo a passo, auth, proxy e teste de terminal em `references/graphql-subscriptions.md`.
 
-Armadilhas do Nest que o typecheck não pega (default de parâmetro no construtor, `@Global` em spec de submódulo, `@Args` nullable sem `type`, seed que roda em produção): `references/nest-pitfalls.md`. Vitest com SWC, banco de teste `<db>_test` e dublês: `references/build-and-test.md`.
+Armadilhas do Nest que o typecheck não pega (default de parâmetro no construtor, `@Global` em spec de submódulo, `@Args` nullable sem `type`, seed que roda em produção, admin criado por seed): `references/nest-pitfalls.md`. Vitest com SWC, banco de teste `<db>_test` e dublês: `references/build-and-test.md`.
+
+**Seeds**: `prisma/seed.ts` (`db:seed`) roda em todo deploy e só cria o que a produção precisa (papéis, configurações); `prisma/seed.dev.ts` (`db:seed:dev`) tem a demo e recusa produção. **Nenhum cria admin**: num banco novo, o primeiro admin nasce do primeiro acesso (`/setup` no admin, skill `nestjs-api-baseline`), em dev e em produção. Templates em `assets/packages/database/prisma/`.
 
 O template vem sem banco de propósito (o `notify` de exemplo só publica). Com dados de verdade, adicione `@repo/database` ao backend e publique no PubSub logo depois de gravar. O nginx do proxy já repassa `Upgrade`/`Connection` e o Cloudflare Tunnel aceita WebSocket, então `wss://api.<dominio>/graphql` funciona sem rota nem porta extra. O app mobile usa o mesmo `createApolloClient` (skill `react-native-mobile-app` → `references/graphql-client.md`).
 
@@ -92,7 +94,7 @@ Detalhe e porquês em `references/docker.md`. O essencial:
 
 ### Dev com hot reload
 
-`Dockerfile.dev` é uma imagem só: instala tudo, copia o código e roda `pnpm --filter @repo/database build`. O `docker-compose.dev.yml` sobe `db`, `backend`, `cms`, `landing` a partir dela, cada um com seu `command: pnpm --filter <app> dev`, montando **apenas as pastas de código** como volumes (montar a raiz sobrescreveria `node_modules` e `dist` da imagem). O backend de dev entra por `docker/dev-entrypoint.sh` (`assets/docker/dev-entrypoint.sh`): install → build dos packages → `prisma generate` → `migrate deploy` → seed → dev. Qualquer comando passado ao `run` substitui só o último passo, com o banco já migrado. Postgres em UTC, na porta `${POSTGRES_DEV_PORT:-5433}`.
+`Dockerfile.dev` é uma imagem só: instala tudo, copia o código e roda `pnpm --filter @repo/database build`. O `docker-compose.dev.yml` sobe `db`, `backend`, `cms`, `landing` a partir dela, cada um com seu `command: pnpm --filter <app> dev`, montando **apenas as pastas de código** como volumes (montar a raiz sobrescreveria `node_modules` e `dist` da imagem). O backend de dev entra por `docker/dev-entrypoint.sh` (`assets/docker/dev-entrypoint.sh`): install → build dos packages → `prisma generate` → `migrate deploy` → seed (`db:seed`, o de produção) → seed de dev (`db:seed:dev`, demo) → dev. Qualquer comando passado ao `run` substitui só o último passo, com o banco já migrado. Postgres em UTC, na porta `${POSTGRES_DEV_PORT:-5433}`.
 
 ```bash
 docker compose -f docker-compose.dev.yml up --build            # tudo

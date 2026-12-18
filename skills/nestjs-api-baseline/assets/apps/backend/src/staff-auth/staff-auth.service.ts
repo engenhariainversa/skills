@@ -8,9 +8,9 @@ import type { VerifiedIdentity } from '../auth/identity-verifier';
 import { REALMS, RealmTokens, type RealmJwtPayload } from '../auth/realm';
 import { RESEND_COOLDOWN_SECONDS, addSeconds, generateOpaqueToken, hashToken } from '../auth/tokens';
 import { AppError } from '../common/errors';
-import { env } from '../config/env';
 import { MAILER, type Mailer } from '../mail/mailer';
 import { PrismaService } from '../prisma/prisma.service';
+import { recordStaffAudit } from './staff-audit';
 
 /**
  * Autenticação da equipe (população `staff`: CMS e admin). Nada aqui toca `User`, `LoginCode`
@@ -19,8 +19,9 @@ import { PrismaService } from '../prisma/prisma.service';
  * - Entrada só por Google + código por e-mail, SEMPRE (sem "confiar neste aparelho", sem
  *   "entrar só com e-mail"). Quem opera o produto vê dados de todos os clientes.
  * - Ninguém se cadastra: o membro é convidado (linha com e-mail e sem `googleSub`) e o primeiro
- *   Google verificado com aquele e-mail adota a linha. O primeiro admin vem de
- *   `STAFF_BOOTSTRAP_EMAILS` enquanto a tabela estiver vazia.
+ *   Google verificado com aquele e-mail adota a linha. O primeiro admin nasce do primeiro
+ *   acesso (`setup/`, `POST /setup` com o SETUP_TOKEN), também como convite: o login nunca cria
+ *   membro, nem com a tabela vazia.
  * - Sessão curta (`REALMS.staff`), segredo próprio (`STAFF_JWT_SECRET`), `aud: staff`.
  */
 @Injectable()
@@ -55,7 +56,7 @@ export class StaffAuthService {
     const staff = await this.prisma.staffUser.findUnique({ where: { id: staffId } });
     if (!staff || !staff.isActive) throw new AppError('UNAUTHENTICATED');
     await this.prisma.staffUser.update({ where: { id: staff.id }, data: { lastLoginAt: new Date() } });
-    // Registre na auditoria de staff aqui (STAFF_LOGIN, metadata { device }).
+    await recordStaffAudit(this.prisma, { action: 'STAFF_LOGIN', staffUserId: staff.id, actorEmail: staff.email, metadata: { device } });
     return this.issueSession(staff, device);
   }
 
@@ -98,7 +99,8 @@ export class StaffAuthService {
 
   /**
    * Convite adotado pelo primeiro Google verificado com o e-mail. Depois disso vale o `googleSub`:
-   * outro Google com o mesmo e-mail é conflito. Sem convite e fora do bootstrap: sem acesso.
+   * outro Google com o mesmo e-mail é conflito. Sem convite: sem acesso (o primeiro admin vem
+   * do /setup, nunca de um login).
    */
   private async adopt(identity: VerifiedIdentity): Promise<StaffUser> {
     const bySub = await this.prisma.staffUser.findUnique({ where: { googleSub: identity.subject } });
@@ -114,10 +116,6 @@ export class StaffAuthService {
       if (invited.googleSub) throw new AppError('OAUTH_ACCOUNT_CONFLICT');
       if (!invited.isActive) throw new AppError('STAFF_NOT_INVITED');
       return this.prisma.staffUser.update({ where: { id: invited.id }, data: { googleSub: identity.subject, name: invited.name ?? identity.name } });
-    }
-
-    if (env.STAFF_BOOTSTRAP_EMAILS.includes(email) && (await this.prisma.staffUser.count()) === 0) {
-      return this.prisma.staffUser.create({ data: { email, googleSub: identity.subject, name: identity.name, role: 'admin' } });
     }
     throw new AppError('STAFF_NOT_INVITED');
   }

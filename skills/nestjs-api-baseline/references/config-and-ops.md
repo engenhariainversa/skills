@@ -76,3 +76,7 @@ Tabela `AuditLog { id, actorId?, actorEmail?, action, targetType, targetId, ip?,
 - Gravar auditoria nunca derruba a operação: try/catch com log.
 - IP do autor: `req.ip` com `trust proxy` certo (`rate-limit.md`).
 - Teste: metadata com `{ password, nested: { token }, note: 'Bearer abc...' }` sai sem os três.
+
+### Auditoria da equipe
+
+A equipe (staff) tem tabela própria, `StaffAuditLog` (`models/staff.prisma`), com o catálogo `STAFF_AUDIT_ACTIONS` e `recordStaffAudit()` em `src/staff-auth/staff-audit.ts` (mesmas regras: metadata sanitizada, falha não derruba a operação). Já gravam: `STAFF_SETUP_COMPLETED` (primeiro acesso: quem, quando, IP) e `STAFF_LOGIN`. Convite, troca de papel e desativação gravam as ações do mesmo catálogo.

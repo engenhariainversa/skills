@@ -60,6 +60,7 @@ it('código errado conta tentativa', async () => {
 - `connection: close` evita socket pendurado segurando o Jest.
 - `extraModules` aceita um módulo-sonda só de teste (resolver com `@Can('x')` para exercitar o guard sem depender de feature real).
 - `overrides` troca porta por fake: `MAILER`, `IDENTITY_VERIFIER`, o `fetch` do adapter.
+- `t.rest(method, path, body, { token, ip })` para controller REST: `ip` vai em `x-client-ip` com o segredo interno (o `setup-env.ts` define `INTERNAL_PROXY_SECRET`), então cada caso ganha o próprio balde no throttle por IP.
 
 ## fakeFetch (`test/fake-fetch.ts`)
 
@@ -78,6 +79,7 @@ Fixtures de provedor são escritas à mão a partir da documentação, nunca cop
 - [ ] `crypto.spec.ts`: AAD errado falha; rotação idempotente.
 - [ ] `redirect.spec.ts` do `@repo/session`: `safeNext` recusa `//`, `/\`, `/.//`.
 - [ ] e2e com `AUTH_GOOGLE_FAKE=1` (já no `setup-env.ts`): Google → código (Mailpit ou mailer fake) → sessão, no app e no staff; staff sem convite recusado; aparelho confiável pula o código só no app.
+- [ ] `setup-token.spec.ts` (tempo constante, token do env nunca no log, gerado impresso uma vez, papel do primeiro admin com `staff.manage`) e `test/setup.e2e-spec.ts`: status `true` → `false`; token errado 401; e-mail fora da lista 403; cinco POST simultâneos criam exatamente um admin; 410 `SETUP_CLOSED` depois, mesmo com o token certo; 6ª tentativa no minuto 429; `db:seed` não cria staff. No `@repo/session`, `setup-gate.spec.ts`; no admin, o teste do middleware nos dois estados (skill `spa-app-shell`).
 - [ ] e2e: corrida no consumo do código; reuso do refresh derruba a família; reset com e-mail inexistente devolve `true`; isolamento entre tenants com `NOT_FOUND`; papel × resolver do mais fraco ao mais forte.
 
 Teste que dispara trabalho assíncrono (e-mail, job, evento) espera o efeito terminar antes de sair; senão o próximo teste trunca a tabela com o job ainda escrevendo.

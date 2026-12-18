@@ -10,6 +10,11 @@ process.env.CODE_PEPPER ??= 'test-pepper-not-for-production';
 process.env.SECRETS_ENCRYPTION_KEYS ??= '1=AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=';
 process.env.CORS_ORIGINS ??= 'http://localhost:4051';
 process.env.APP_URL ??= 'http://app.test';
+// Primeiro acesso: token fixo (sem ele a API geraria e imprimiria um) e uma allowlist.
+process.env.SETUP_TOKEN ??= 'test-setup-token-not-for-production-0000';
+process.env.STAFF_BOOTSTRAP_EMAILS ??= 'admin@example.com';
+// Segredo interno: o teste manda x-client-ip e cada caso tem o próprio IP no rate limit.
+process.env.INTERNAL_PROXY_SECRET ??= 'test-internal-secret-0000';
 // Todo cron desligado e nenhum provedor real: os testes nunca saem para a rede.
 for (const key of Object.keys(process.env)) {
   if (key.endsWith('_CRON_ENABLED')) process.env[key] = 'false';

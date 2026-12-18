@@ -14,7 +14,7 @@ A sequência completa do deploy (gerar `.env`, build, migrations, `up --wait`, h
 `github-selfhosted-deploy`. O backend de produção **não** roda migration no `CMD`: boot que migra transforma
 uma migration quebrada em container reiniciando em loop e site fora do ar.
 
-Seed idempotente pode ir no mesmo passo: `... db:migrate:deploy && pnpm --filter @repo/database db:seed`.
+Seed idempotente pode ir no mesmo passo: `... db:migrate:deploy && pnpm --filter @repo/database db:seed`. Só o de produção (`db:seed`): o `db:seed:dev` nunca entra no deploy, e nenhum dos dois cria admin (primeiro acesso por `/setup`).
 
 Variante aceitável para um app único sem réplicas (ex.: Next com Drizzle): migrar no `register()` da
 `instrumentation.ts`, com `process.exit(1)` em falha. Continua valendo: migration aditiva.

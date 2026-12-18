@@ -37,8 +37,10 @@ Instruções para o Claude Code neste repositório. Lições em `docs/lessons/`,
   ```
 
   Ele traz credenciais do Postgres, `NEXT_PUBLIC_*` e portas; monta o código como volume para hot reload; o
-  `backend` roda `db:migrate:deploy` e `db:seed` ao subir. Backend `:4050`, CMS `:4051`, landing `:4052`,
+  `backend` roda `db:migrate:deploy`, `db:seed` e `db:seed:dev` ao subir. Backend `:4050`, CMS `:4051`, landing `:4052`,
   Postgres `:${POSTGRES_DEV_PORT:-5433}`.
+- Nenhum seed cria membro da equipe. Banco novo = primeiro acesso em `http://localhost:4051/setup`, com o
+  `SETUP_TOKEN` que a API imprime no log (`docker compose -f docker-compose.dev.yml logs backend | grep SETUP_TOKEN`).
 - `docker compose up` sem `-f` é a stack de **produção**: recusa subir sem os segredos. Não use localmente.
 - Comandos por pacote sempre com `pnpm --filter <nome> <script>`, de preferência dentro do container. Nunca
   `cd apps/x && pnpm ...` em script, Dockerfile ou CI.

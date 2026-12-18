@@ -21,6 +21,8 @@ export const ERROR_HTTP_STATUS: Record<ErrorCode, number> = {
   OAUTH_STATE_INVALID: 400,
   OAUTH_EMAIL_UNVERIFIED: 403,
   STAFF_NOT_INVITED: 403,
+  SETUP_TOKEN_INVALID: 401,
+  SETUP_EMAIL_NOT_ALLOWED: 403,
   API_KEY_INVALID: 401,
   FORBIDDEN: 403,
   INSUFFICIENT_SCOPE: 403,
@@ -32,6 +34,8 @@ export const ERROR_HTTP_STATUS: Record<ErrorCode, number> = {
   RATE_LIMITED: 429,
   CODE_COOLDOWN: 429,
   CODE_LOCKED: 429,
+  // Primeiro admin já existe: o /setup fechou para sempre (Gone), com ou sem o token certo.
+  SETUP_CLOSED: 410,
   PROVIDER_ERROR: 503,
   PROVIDER_REJECTED: 422,
   PROVIDER_UNAVAILABLE: 503,

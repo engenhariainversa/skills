@@ -5,7 +5,9 @@
 #   2. build dos packages — os `dist/` de @repo/* precisam existir antes do backend e do seed.
 #   3. prisma generate   — client da plataforma do container.
 #   4. migrate deploy    — leva o Postgres do compose até a última migration, sem prompt.
-#   5. seed              — idempotente; roda em todo boot.
+#   5. seed              — idempotente; roda em todo boot. Primeiro o de produção (papéis,
+#                          configurações), depois o de dev (demo). Nenhum cria admin: o primeiro
+#                          admin passa pelo /setup do admin, como em produção.
 #   6. dev               — `pnpm --filter backend dev`.
 #
 # Qualquer argumento substitui o passo 6, com o banco já migrado:
@@ -29,6 +31,7 @@ pnpm --filter @repo/database db:migrate:deploy
 
 log "seed"
 pnpm --filter @repo/database db:seed
+pnpm --filter @repo/database db:seed:dev
 
 if [ "$#" -gt 0 ]; then
   log "$*"

@@ -24,7 +24,11 @@ quebrou um teste sem aviso no typecheck. Formato: sintoma → causa → regra.
   nullable: true })`. Um spec que gera o schema (`GraphQLSchemaFactory` ou o boot do `AppModule`) pega isso no CI.
 - **Usuário de teste ou dado de exemplo aparece em produção** → o `db:seed` roda em todo ambiente: no boot do dev
   (`docker/dev-entrypoint.sh`) e no passo de migration do deploy (`migrations.md`) → o seed só cria o que a
-  produção também precisa (papéis, planos, configuração), com `upsert` idempotente e numa transação. Dado de dev
-  (usuário demo, fixtures) fica num script à parte (`db:seed:dev`) que o deploy nunca chama, ou atrás de
-  `if (process.env.NODE_ENV !== 'production')`. Usuário de dev que entra por login falso se cria no primeiro
-  login, não no seed.
+  produção também precisa (papéis, planos, configuração), com `upsert` idempotente e numa transação
+  (`assets/packages/database/prisma/seed.ts`). Dado de dev (usuário demo, fixtures) fica em `prisma/seed.dev.ts`
+  (`db:seed:dev`), que o deploy nunca chama e que recusa `NODE_ENV=production`. Usuário de dev que entra por login
+  falso se cria no primeiro login, não no seed.
+- **Admin criado pelo seed** (e-mail ou senha fixos no repo, o mesmo admin em todo ambiente) → o seed era o único
+  jeito de ter o primeiro membro da equipe → **nenhum seed cria staff/admin**, nem o de dev. O primeiro admin nasce
+  do primeiro acesso: `/setup` no admin com o `SETUP_TOKEN` (skill `nestjs-api-baseline`, `references/auth.md`);
+  os outros, por convite. O e2e do `/setup` roda o `db:seed` e confere que a equipe continua vazia.

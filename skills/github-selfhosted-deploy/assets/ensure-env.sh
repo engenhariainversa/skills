@@ -18,6 +18,9 @@ ENV_FILE="${1:?uso: ensure-env.sh <caminho-do-.env>}"
 GENERATED=(
   "POSTGRES_PASSWORD=openssl rand -hex 24"
   "JWT_SECRET=openssl rand -hex 64"
+  # Primeiro acesso (/setup do admin): token de uso único, lido no servidor depois do primeiro deploy.
+  # Gerado aqui vale para todas as réplicas (blue-green); sem ele a API gera um por processo.
+  "SETUP_TOKEN=openssl rand -hex 32"
   # "ENCRYPTION_KEY=openssl rand -base64 32"
 )
 # Valores não secretos com padrão (URLs públicas, nomes). Entram só se a chave não existe.
@@ -30,6 +33,7 @@ DEFAULTS=(
 # Opcionais: entram vazias para o operador preencher no servidor. Vazio = recurso desligado.
 OPTIONAL=(
   SMTP_HOST SMTP_USER SMTP_PASS
+  STAFF_BOOTSTRAP_EMAILS   # quem pode ser o primeiro admin no /setup (vazio = qualquer e-mail com o token)
 )
 # Obrigatórias: o deploy para se estiverem ausentes ou vazias.
 REQUIRED=(

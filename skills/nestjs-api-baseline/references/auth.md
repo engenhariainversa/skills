@@ -1,6 +1,6 @@
 # Autenticação
 
-Assets: `assets/apps/backend/src/auth/`, `assets/apps/backend/src/staff-auth/`, `assets/packages/database/prisma/models/{auth,staff}.prisma`.
+Assets: `assets/apps/backend/src/auth/`, `assets/apps/backend/src/staff-auth/`, `assets/apps/backend/src/setup/`, `assets/packages/database/prisma/models/{auth,staff}.prisma`.
 
 ## Padrão de todo projeto novo
 
@@ -16,7 +16,7 @@ Assets: `assets/apps/backend/src/auth/`, `assets/apps/backend/src/staff-auth/`, 
    | Permissões | `PERMISSIONS` + `@Can` | `STAFF_PERMISSIONS` + `@StaffCan` |
    | Cookies no Next | `<app>_*` | `<app>_staff_*` |
    | Login | Google (+ código em aparelho novo) ou só código por e-mail | Google + código por e-mail, sempre |
-   | Cadastro | livre | só convite; primeiro admin por `STAFF_BOOTSTRAP_EMAILS` |
+   | Cadastro | livre | só convite; o primeiro admin nasce do primeiro acesso (`/setup`) |
 
    A mesma pessoa pode ter as duas contas (mesmo e-mail): são contas diferentes, com sessão, MFA e papel próprios. Nenhuma FK liga um lado ao outro.
 
@@ -75,7 +75,7 @@ Next  /entrar/codigo (server action) ─► verifyMfaCode(challenge, código, tr
 1. Procura pelo `googleSub` (id estável). Achou: é essa conta.
 2. Sem `googleSub`: exige `email_verified === true` (senão `OAUTH_EMAIL_UNVERIFIED`) e procura pelo e-mail.
 3. Conta com esse e-mail **e outro `googleSub`**: `OAUTH_ACCOUNT_CONFLICT`. Nunca troca o dono em silêncio.
-4. App: conta com o e-mail e sem Google ganha o `googleSub`; sem conta, cria. Staff: só adota convite (linha com o e-mail e sem `googleSub`); sem convite, `STAFF_NOT_INVITED`. Tabela de staff vazia e e-mail em `STAFF_BOOTSTRAP_EMAILS`: cria o primeiro admin.
+4. App: conta com o e-mail e sem Google ganha o `googleSub`; sem conta, cria. Staff: só adota convite (linha com o e-mail e sem `googleSub`); sem convite, `STAFF_NOT_INVITED`. O login de staff nunca cria membro, nem com a tabela vazia: o primeiro admin vem do `/setup` (abaixo), gravado como convite.
 
 ## Staff: regras que o admin precisa ter
 
@@ -84,6 +84,37 @@ Next  /entrar/codigo (server action) ─► verifyMfaCode(challenge, código, tr
 - Desativar um membro revoga as famílias dele (`StaffRefreshToken`) e o `StaffGuard` já recusa na próxima requisição (relê o banco).
 - Toda ação de staff sobre dado do app vai para a auditoria com `staffUserId` (`references/config-and-ops.md`).
 - Ver usuário do app pelo admin é consulta de staff (`users.view`), nunca "logar como o usuário" com um token do app. Se o produto precisar de impersonação, é um `kind` próprio, curto, auditado e só leitura.
+
+## Primeiro acesso (`/setup`): o primeiro admin
+
+Num deploy novo a equipe está vazia e ninguém consegue entrar no admin (só convite). O primeiro admin nasce de um fluxo próprio, que fecha para sempre depois de usado. Assets: `src/setup/` (API), `models/staff.prisma` (`StaffSetup`, `StaffAuditLog`), `packages/session/src/setup-gate.ts` (Next) e as telas do admin na skill `spa-app-shell` (`assets/admin/`).
+
+```
+admin (middleware) ─► GET /setup/status ─► { required: true }  ─► toda rota → /setup
+                                        └► { required: false } ─► /setup → login
+/setup (server action) ─► POST /setup { token, name, email }
+   API: throttle por IP + teto global → fechado? 410 → token (tempo constante)? 401
+        → e-mail na allowlist? 403 → transação: advisory lock, reconfere vazia, cria o admin,
+          grava StaffSetup(id = 1) → auditoria STAFF_SETUP_COMPLETED → 201
+   admin → /login?setup=ok → Google + código por e-mail (o login normal da equipe)
+```
+
+1. **Estado**: `GET /setup/status` → `{ required }`, `true` só com `StaffUser` vazia e sem a marca `StaffSetup`. Público e `no-store`. O admin (`setupRedirect` do `@repo/session/setup-gate`) manda toda rota para `/setup` enquanto `required`, e `/setup` para o login depois. O middleware guarda `done` em cache para sempre e `required` por 5 s; API fora = `unknown`, ninguém é redirecionado (o middleware só evita piscar; quem protege é a API).
+2. **Proteção**: uma URL pública recém-publicada não pode ser de quem chegar primeiro.
+   - **`SETUP_TOKEN`**: do env (≥ 32 chars; o `ensure-env.sh` do deploy gera) ou, sem ele, gerado no boot enquanto o setup está pendente e impresso **uma vez** no log da API, a única exceção à regra "log sem segredo" (quem lê o log já opera o servidor). O gerado vive na memória: reiniciar gera outro; **com mais de uma réplica (blue-green), defina no env**.
+   - O form pede o token, o nome e o e-mail. Se `STAFF_BOOTSTRAP_EMAILS` está definido, o e-mail precisa estar na lista (`SETUP_EMAIL_NOT_ALLOWED`). O token é conferido antes da allowlist: sem token, nada revela quem está nela.
+   - Comparação em tempo constante sobre os sha256 (não vaza nem o tamanho). Throttle de 5/min por IP no POST e teto global de 30 tentativas a cada 15 min (`RateLimiter`, pega muitos IPs e quem chega com token de app, que pula o balde anônimo).
+3. **Criação atômica**: a transação pega `pg_advisory_xact_lock`, reconfere que a equipe está vazia, cria o membro com o **papel mais forte** (`STAFF_ROLES[0]`, que tem `staff.manage`; o spec confere) e grava `StaffSetup` com `id = 1`. A PK fixa é a guarda única: mesmo sem o lock, o segundo `create` cai em `P2002` e vira `SETUP_CLOSED`. Dois POST simultâneos criam exatamente um admin.
+4. **Fechado para sempre**: depois do sucesso, `POST /setup` responde **410 `SETUP_CLOSED`**, mesmo com o token certo e mesmo se a tabela de staff for esvaziada no banco (a marca segura). Reabrir é decisão do operador, apagando a linha da `StaffSetup` à mão.
+5. **Login depois do setup**: o admin nasce como convite (e-mail, sem `googleSub`). Ele entra pelo fluxo normal da equipe: Google (falso em dev, `AUTH_GOOGLE_FAKE=1`) + código por e-mail. O primeiro Google verificado com aquele e-mail adota a linha. Sem senha no padrão.
+   - **Variante com senha** (projeto que escolheu login de staff por senha em vez de Google): o form do `/setup` também pede a senha, com a mesma regra de força do resto (mínimo 12 caracteres, recusar as vazadas/comuns), e a API grava `passwordHash` com **argon2id** (ou bcrypt custo ≥ 12) dentro da mesma transação. A senha nunca vai para log nem para a auditoria (`sanitizeMetadata` corta). O código por e-mail continua depois da senha.
+6. **As regras do staff continuam**: depois do primeiro admin, só convite; o último admin ativo não pode ser rebaixado nem desativado; equipe separada dos usuários do produto (tabelas, `STAFF_JWT_SECRET` ≠ `JWT_SECRET`, cookies `<app>_staff_*`).
+7. **Seed nunca cria admin** (nem o de dev): o de produção só cria papéis e configurações; a demo fica no `db:seed:dev` (skill `monorepo-setup`). Em dev, o primeiro admin passa pelo mesmo `/setup`, com o token do log.
+8. **Auditoria**: `STAFF_SETUP_COMPLETED` em `StaffAuditLog` (quem: id e e-mail; quando; IP real pelo `ipTracker`; metadata com o papel e a origem do token, nunca o token). A própria `StaffSetup` guarda `staffUserId`, `ip` e `completedAt`, então o registro existe mesmo se a auditoria falhar.
+
+Erros novos no catálogo: `SETUP_TOKEN_INVALID` (401), `SETUP_EMAIL_NOT_ALLOWED` (403), `SETUP_CLOSED` (410). O form do admin traduz cada um.
+
+Runbook do primeiro deploy (skill `github-selfhosted-deploy`): depois do primeiro deploy, abra `https://<host-do-admin>/setup` e use o `SETUP_TOKEN` do `.env` do servidor ou o do log da API.
 
 ## Login só por código (app, sem Google)
 
@@ -158,7 +189,9 @@ O JS da página não tem o access token (está em cookie HttpOnly). Para assinar
 - [ ] `permissions.spec.ts`: mutation de staff sem `@StaffCan` ou do app sem `@Can` reprova; matrizes separadas.
 - [ ] `code-challenges.spec.ts`: MFA só com o challenge, LOGIN ≠ MFA, corrida, trava, teto por hora.
 - [ ] e2e com `AUTH_GOOGLE_FAKE=1`: Google → código no Mailpit → sessão, nas duas populações.
-- [ ] Staff sem convite recebe `STAFF_NOT_INVITED`; o último admin não pode ser rebaixado.
+- [ ] Staff sem convite recebe `STAFF_NOT_INVITED` (também com a tabela vazia: login nunca cria membro); o último admin não pode ser rebaixado.
+- [ ] `/setup`: `test/setup.e2e-spec.ts` verde (status true → false, token errado, e-mail fora da lista, corrida cria um só, 410 depois, seed não cria staff) e `setup-token.spec.ts`; o admin redireciona nos dois estados (`setup-gate.spec.ts` e o teste do middleware do admin).
+- [ ] `SETUP_TOKEN` no env de produção quando há mais de uma réplica; nenhum seed cria staff.
 - [ ] Toda tabela de token com `@unique` no hash e campo de estado (`consumedAt`/`revokedAt`/`usedAt`).
 - [ ] Teste: duas verificações simultâneas do mesmo código, só uma passa.
 - [ ] Teste: refresh reapresentado depois da rotação derruba a família (o token novo também para de funcionar).

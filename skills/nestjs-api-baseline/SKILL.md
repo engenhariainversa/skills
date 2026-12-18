@@ -1,6 +1,6 @@
 ---
 name: nestjs-api-baseline
-description: Base de segurança e infraestrutura de um backend NestJS (GraphQL + REST, Prisma, Postgres) e da sessão web no Next.js. Todo projeto nasce com login Google (OIDC com PKCE e nonce, verificado no servidor) + MFA por código de e-mail, e com usuários do produto (app, m., mobile) separados da equipe do CMS/admin (tabelas, segredo JWT, audiência, cookies, guards e permissões próprios). Cobre também refresh token com rotação por família e detecção de reuso, sessão no Next com single-flight e safeNext, chaves de API só com hash, rate limit em camadas, catálogo de erros (nunca 502/504), segredos cifrados com rotação, env validado por zod, e-mail com SMTP opcional, upload por magic bytes e testes de DI e schema. Use sempre que o usuário pedir "login", "autenticação", "MFA", "2FA", "login com Google", "admin", "CMS", "usuários da equipe", "refresh token", "sessão", "chave de API", "permissões/papéis", "rate limit", "upload", "e-mail transacional", "validar env", ou ao subir o primeiro backend NestJS de um projeto.
+description: Base de segurança e infraestrutura de um backend NestJS (GraphQL + REST, Prisma, Postgres) e da sessão web no Next.js. Todo projeto nasce com login Google (OIDC com PKCE e nonce, verificado no servidor) + MFA por código de e-mail, com usuários do produto (app, m., mobile) separados da equipe do CMS/admin (tabelas, segredo JWT, audiência, cookies, guards e permissões próprios) e com o primeiro acesso por /setup (primeiro admin criado com um SETUP_TOKEN de uso único, transação contra corrida, fechado para sempre depois). Cobre também refresh token com rotação por família e detecção de reuso, sessão no Next com single-flight e safeNext, chaves de API só com hash, rate limit em camadas, catálogo de erros (nunca 502/504), segredos cifrados com rotação, env validado por zod, e-mail com SMTP opcional, upload por magic bytes e testes de DI e schema. Use sempre que o usuário pedir "login", "autenticação", "MFA", "2FA", "login com Google", "admin", "CMS", "usuários da equipe", "primeiro admin", "primeiro acesso", "/setup", "refresh token", "sessão", "chave de API", "permissões/papéis", "rate limit", "upload", "e-mail transacional", "validar env", ou ao subir o primeiro backend NestJS de um projeto.
 ---
 
 # Base de segurança e infraestrutura do backend NestJS
@@ -24,10 +24,11 @@ Destilado de backends NestJS em produção. Cada regra aqui nasceu de um inciden
 
 - **Duas populações**: `app` (quem usa o produto: web, m., mobile) e `staff` (quem opera: CMS, admin). Tabelas, segredo JWT (`JWT_SECRET` × `STAFF_JWT_SECRET`), `aud`, cookies, guards e matriz de permissões separados. Nenhum token de um lado abre o outro. `src/auth/realm.ts`.
 - **Login**: Google verificado no servidor (`src/auth/google-oidc.ts`: web com PKCE + state + nonce, mobile com id_token do SDK) e, em seguida, **código por e-mail** (`src/auth/code-challenges.ts`). Staff: sempre os dois. App: código em aparelho novo (`APP_MFA=new-device`, "confiar neste aparelho" por 30 dias) e "entrar só com e-mail" para quem não tem Google (`APP_EMAIL_LOGIN`).
-- **Staff** (`src/staff-auth/`): entra só por convite (primeiro admin por `STAFF_BOOTSTRAP_EMAILS`), sessão de 12 h, `StaffGuard` relê o membro a cada request, `@StaffCan` sobre `STAFF_PERMISSIONS`.
+- **Staff** (`src/staff-auth/`): entra só por convite, sessão de 12 h, `StaffGuard` relê o membro a cada request, `@StaffCan` sobre `STAFF_PERMISSIONS`, auditoria própria (`staff-audit.ts`, `StaffAuditLog`).
+- **Primeiro acesso** (`src/setup/`): deploy novo, equipe vazia → o admin manda tudo para `/setup`, onde se cria o primeiro admin com o `SETUP_TOKEN` (do env, ou gerado no boot e impresso uma vez no log), nome e e-mail (na allowlist `STAFF_BOOTSTRAP_EMAILS`, se houver). `GET /setup/status` + `POST /setup` com throttle, token em tempo constante, transação com lock e marca única `StaffSetup`; depois, 410 para sempre. Nenhum seed cria admin.
 - Models em `assets/packages/database/prisma/models/{auth,staff}.prisma`. Access JWT curto com `aud` e `kind`; refresh opaco, só o hash no banco, rotação a cada uso, família por login, reuso derruba a família.
 - Google falso para dev e e2e (`AUTH_GOOGLE_FAKE=1`, recusado em produção): o fluxo inteiro roda sem conta Google.
-- Detalhes, vínculo da conta, regras do admin e variantes: `references/auth.md`.
+- Detalhes, vínculo da conta, regras do admin, primeiro acesso e variantes (inclusive login de staff por senha): `references/auth.md`.
 
 ### 3. Sessão web no Next
 
@@ -55,7 +56,7 @@ Destilado de backends NestJS em produção. Cada regra aqui nasceu de um inciden
 
 ### 9. Testes que seguram a base
 
-- `src/app.module.spec.ts` (DI compila sem banco; módulo órfão reprova), `src/schema.spec.ts` (schema sem banco), `src/app.throttle.spec.ts`, `src/permissions/permissions.spec.ts`, `src/auth/{realm,google-oidc,code-challenges}.spec.ts` (populações isoladas, PKCE e nonce, MFA), `test/{db-url-guard,setup-env,test-app,fake-fetch}.ts`. `references/testing.md`.
+- `src/app.module.spec.ts` (DI compila sem banco; módulo órfão reprova), `src/schema.spec.ts` (schema sem banco), `src/app.throttle.spec.ts`, `src/permissions/permissions.spec.ts`, `src/auth/{realm,google-oidc,code-challenges}.spec.ts` (populações isoladas, PKCE e nonce, MFA), `src/setup/setup-token.spec.ts` e `test/setup.e2e-spec.ts` (primeiro acesso), `test/{db-url-guard,setup-env,test-app,fake-fetch}.ts`. `references/testing.md`.
 
 Antes de cada um: leia `references/pitfalls.md` (DI do Nest, `@Global`, `@Args` nullable, WebSocket de 100 MiB).
 
@@ -68,7 +69,7 @@ Antes de cada um: leia `references/pitfalls.md` (DI do Nest, `@Global`, `@Args` 
     GraphQLModule.forRoot<ApolloDriverConfig>({ /* ... */ formatError: (f) => formatGraphQLError(f), includeStacktraceInErrorResponses: false }),
     ThrottlerModule.forRoot(THROTTLERS),
     ScheduleModule.forRoot(),
-    PrismaModule, MailModule, AuthModule, StaffAuthModule, /* features */
+    PrismaModule, MailModule, AuthModule, StaffAuthModule, SetupModule, /* features */
   ],
   providers: [{ provide: APP_GUARD, useClass: AppThrottlerGuard }, SocketLimits],
 })
@@ -90,8 +91,8 @@ O `ProblemFilter` vai com `@UseFilters(ProblemFilter)` nos controllers REST (ou 
 
 | Arquivo | Cobre |
 |---|---|
-| `references/auth.md` | populações app × staff, Google (PKCE, nonce, vínculo), MFA por e-mail, aparelho confiável, convite e regras do admin, código por e-mail, refresh com família, links de uso único, mobile, variante de cookie da API, ticket de tempo real |
-| `references/web-session.md` | `@repo/session`: cookies, single-flight, rota de refresh, `ensureFreshSession`, rotas do Google e tela do código, app de staff, `safeNext`, `Location` relativo, middleware |
+| `references/auth.md` | populações app × staff, Google (PKCE, nonce, vínculo), MFA por e-mail, aparelho confiável, convite e regras do admin, primeiro acesso (`/setup`), código por e-mail, refresh com família, links de uso único, mobile, variante de cookie da API, ticket de tempo real |
+| `references/web-session.md` | `@repo/session`: cookies, single-flight, rota de refresh, `ensureFreshSession`, rotas do Google e tela do código, app de staff, portão do `/setup`, `safeNext`, `Location` relativo, middleware |
 | `references/api-keys-and-permissions.md` | chave com prefixo tipado, hash, exibição, escopos, chave publicável por Origin; matriz de permissões, `@Can`, testes, multi-tenant |
 | `references/rate-limit.md` | baldes anônimo/usuário/chave/ipStrict, IP real com segredo interno, teste de política, limiter em memória |
 | `references/errors.md` | catálogo, status, problem+json, formatError, 422 vs 503, Retry-After, X-Request-Id, teste de tradução no front |

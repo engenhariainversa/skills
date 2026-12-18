@@ -101,6 +101,21 @@ docker ps --filter name=<app> --format '{{.Names}}\t{{.Status}}'
 
 Run `queued` por mais de um minuto: runner offline ou label que não bate.
 
+### Primeiro admin (`/setup`)
+
+Banco novo nasce sem ninguém na equipe (nenhum seed cria admin). **Depois do primeiro deploy, abra `https://<host-do-admin>/setup` e use o `SETUP_TOKEN` do `.env` do servidor ou do log da API**:
+
+```bash
+grep '^SETUP_TOKEN=' /srv/<app>/.env | cut -d= -f2-                      # gerado pelo ensure-env
+docker compose -p <app> logs backend 2>&1 | grep 'SETUP_TOKEN='        # sem ele no .env: impresso uma vez no boot
+curl -s -H 'Host: api.<dominio>' http://127.0.0.1/setup/status         # { "required": true } até criar o admin
+```
+
+- O form pede o token, o nome e o e-mail (o da conta Google com que o admin vai entrar). Se `STAFF_BOOTSTRAP_EMAILS` estiver no `.env`, o e-mail precisa estar nessa lista.
+- Depois do primeiro admin, `/setup` fecha para sempre (`POST /setup` responde 410) e vale o login normal da equipe: Google + código por e-mail. Os outros membros entram por convite.
+- Com blue-green ou mais de uma réplica da API, o token **precisa** estar no `.env` (cada processo geraria o seu). O `ensure-env.sh` já gera.
+- Não deixe para depois: enquanto o setup está pendente, quem tiver o token cria o admin. O token só sai do servidor (arquivo `chmod 600` e log local); se vazou, troque o valor no `.env` e rode o workflow antes de usar.
+
 ## Armadilhas vistas na prática
 
 - **`.env` ao lado do código some**: o `actions/checkout` faz `git clean -ffdx`. Sempre fora do checkout.
